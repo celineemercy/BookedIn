@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CATEGORIES } from "@/lib/live-types";
-import { requireAdmin, requireBusinessOwner, requireIdentity } from "@/lib/permissions";
+import { requireAdmin, requireBusinessOwner, requireSeller } from "@/lib/permissions";
 import type { ActionResponse } from "./booking";
 
 const basicsSchema = z.object({
@@ -17,7 +17,7 @@ const basicsSchema = z.object({
 export async function saveBusinessBasics(input: z.infer<typeof basicsSchema>): Promise<ActionResponse> {
   try {
     const value = basicsSchema.parse(input);
-    const { user, admin } = await requireIdentity();
+    const { user, admin } = await requireSeller();
     if (value.businessId) {
       const { business } = await requireBusinessOwner(value.businessId);
       const status = business.status === "published" ? "pending_review" : business.status;
@@ -145,11 +145,11 @@ export async function submitBusinessForReview(businessId: string): Promise<Actio
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Pengajuan gagal dikirim." }; }
 }
 
-export async function moderateBusiness(businessId: string, decision: "approve" | "reject", reason?: string): Promise<ActionResponse> {
+export async function moderateBusiness(businessId: string, decision: "approve" | "reject", reason?: string, isDemo = false): Promise<ActionResponse> {
   try {
     const { admin } = await requireAdmin();
     if (decision === "reject" && !reason?.trim()) return { ok: false, error: "Isi alasan penolakan." };
-    const { data, error } = await admin.from("businesses").update({ status: decision === "approve" ? "published" : "rejected", rejection_reason: decision === "reject" ? reason?.trim() : null, updated_at: new Date().toISOString() }).eq("id", businessId).eq("status", "pending_review").select("id").single();
+    const { data, error } = await admin.from("businesses").update({ status: decision === "approve" ? "published" : "rejected", is_demo: decision === "approve" && isDemo, rejection_reason: decision === "reject" ? reason?.trim() : null, updated_at: new Date().toISOString() }).eq("id", businessId).eq("status", "pending_review").select("id").single();
     if (error || !data) return { ok: false, error: "Pengajuan sudah berubah atau tidak ditemukan." };
     revalidatePath("/admin"); revalidatePath("/explore"); revalidatePath("/");
     return { ok: true };

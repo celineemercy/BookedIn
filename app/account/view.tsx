@@ -12,19 +12,20 @@ import { formatJakartaDateTime } from "@/lib/scheduling";
 import { LiveBusinessCard } from "@/components/LiveBusinessCard";
 import { rupiah } from "@/lib/data";
 import { canCustomerCancel } from "@/lib/booking-policy";
+import { canAccessAdmin, canAccessSeller, roleLabel, type UserRole } from "@/lib/roles";
 
 const statusText: Record<string, string> = {
   pending: "Menunggu konfirmasi", accepted: "Dikonfirmasi", declined: "Ditolak", expired: "Kedaluwarsa",
   cancelled_by_customer: "Dibatalkan", cancelled_by_seller: "Dibatalkan tempat", completed: "Selesai",
 };
 
-export default function AccountView({ email, profile, bookings, favorites, reviewedIds, nowMs }: { email: string; profile: { display_name: string; phone: string | null; is_admin: boolean }; bookings: LiveBooking[]; favorites: LiveBusiness[]; reviewedIds: string[]; nowMs: number }) {
+export default function AccountView({ email, profile, bookings, favorites, reviewedIds, nowMs }: { email: string; profile: { display_name: string; phone: string | null; role: UserRole }; bookings: LiveBooking[]; favorites: LiveBusiness[]; reviewedIds: string[]; nowMs: number }) {
   const [name, setName] = useState(profile.display_name || "");
   const [phone, setPhone] = useState(profile.phone || "");
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
   const [tab, setTab] = useState<"bookings" | "favorites" | "profile">("bookings");
-  return <main className="container-page min-h-[70vh] py-9 md:py-14"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">Akun saya</p><h1 className="mt-2 text-3xl font-extrabold md:text-4xl">Halo, {profile.display_name || email.split("@")[0]}</h1><p className="mt-2 text-sm text-muted">Pantau permintaan dan kunjunganmu dari sini.</p></div><div className="flex flex-wrap gap-2"><Link href="/seller/dashboard" className="btn-outline text-sm">Kelola usaha</Link>{profile.is_admin && <Link href="/admin" className="btn-outline text-sm">Admin</Link>}<form action={signOut}><button type="submit" className="btn-outline text-sm"><LogOut size={16} /> Keluar</button></form></div></div>
+  return <main className="container-page min-h-[70vh] py-9 md:py-14"><div className="flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">Akun saya · {roleLabel(profile.role)}</p><h1 className="mt-2 text-3xl font-extrabold md:text-4xl">Halo, {profile.display_name || email.split("@")[0]}</h1><p className="mt-2 text-sm text-muted">Pantau permintaan dan kunjunganmu dari sini.</p></div><div className="flex flex-wrap gap-2">{canAccessSeller(profile.role) && <Link href="/seller/dashboard" className="btn-outline text-sm">Kelola usaha</Link>}{canAccessAdmin(profile.role) && <Link href="/admin" className="btn-outline text-sm">Admin</Link>}<form action={signOut}><button type="submit" className="btn-outline text-sm"><LogOut size={16} /> Keluar</button></form></div></div>
     <nav aria-label="Bagian akun" className="mt-8 flex gap-2 overflow-x-auto border-b border-[#E8D8CF] pb-3">{([{"id":"bookings","label":"Booking"},{"id":"favorites","label":"Tersimpan"},{"id":"profile","label":"Profil"}] as const).map(item => <button key={item.id} onClick={() => setTab(item.id)} aria-current={tab === item.id ? "page" : undefined} className={`whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-bold ${tab === item.id ? "bg-accentText text-white" : "hover:bg-[#FFF0E8]"}`}>{item.label}</button>)}</nav>
     {message && <p role="status" className="mt-5 rounded-xl bg-[#FFF0E8] p-4 text-sm font-bold text-accentText">{message}</p>}
     {tab === "bookings" && <section className="mt-7"><h2 className="text-xl font-extrabold">Booking saya</h2>{bookings.length ? <div className="mt-4 space-y-4">{bookings.map(booking => <BookingRow key={booking.id} booking={booking} reviewed={reviewedIds.includes(booking.id)} onMessage={setMessage} nowMs={nowMs} />)}</div> : <div className="card mt-4 p-8 text-center"><CalendarDays size={34} className="mx-auto text-accentText" /><h3 className="mt-4 text-lg font-extrabold">Belum ada booking</h3><p className="mt-2 text-muted">Temukan layanan yang cocok untukmu.</p><Link href="/explore" className="btn-primary mt-5">Jelajahi tempat <ArrowRight size={16} /></Link></div>}</section>}

@@ -10,7 +10,7 @@ try {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
-    for (const path of ["/", "/explore", "/demo", "/privacy"]) {
+    for (const path of ["/", "/explore", "/privacy"]) {
       await page.goto(new URL(path, base).href);
       await page.waitForLoadState("networkidle");
       if (process.env.QA_SCREENSHOT && viewport.width === 390 && path === "/explore") await page.screenshot({ path: process.env.QA_SCREENSHOT });
