@@ -126,7 +126,7 @@ function BookingRow({ booking, reviewed, onNotify, nowMs }: { booking: LiveBooki
     <article className="card p-5 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href={`/business/${booking.businesses?.slug || ""}`} className="text-lg font-extrabold hover:text-accentText">{booking.businesses?.name || "Tempat usaha"}</Link>
+          <Link href={booking.businesses?.slug ? `/business/${booking.businesses.slug}` : "/explore"} className="text-lg font-extrabold hover:text-accentText">{booking.businesses?.name || "Tempat usaha"}</Link>
           <p className="mt-1 font-semibold">{booking.service_name}</p>
           <p className="mt-2 text-sm text-muted">{formatJakartaDateTime(booking.starts_at)} · {rupiah(booking.price_idr)} · bayar di tempat</p>
         </div>
