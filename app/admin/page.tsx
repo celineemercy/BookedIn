@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser, getCurrentUserRole } from "@/lib/live-data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { LiveBusiness, LiveService } from "@/lib/live-types";
+import type { LiveBooking, LiveBusiness, LiveService } from "@/lib/live-types";
 import { canAccessAdmin } from "@/lib/roles";
 import AdminView from "./view";
 
@@ -22,9 +22,16 @@ export default async function AdminPage() {
     );
   }
   const client = await createSupabaseServerClient();
-  const [businesses, reviews] = await Promise.all([
-    client!.from("businesses").select("*, services(*)").eq("status", "pending_review").order("updated_at"),
+  const [allBusinesses, reviews, bookings] = await Promise.all([
+    client!.from("businesses").select("*, services(*)").order("created_at", { ascending: false }),
     client!.from("reviews").select("id, rating, body, report_reason, businesses(name)").not("reported_at", "is", null).order("reported_at"),
+    client!.from("bookings").select("*, businesses(name, slug, address, contact_phone)").order("starts_at", { ascending: false }).limit(200),
   ]);
-  return <AdminView businesses={((businesses.data || []) as (LiveBusiness & { services: LiveService[] })[])} reviews={(reviews.data || []) as unknown as { id: string; rating: number; body: string; report_reason: string | null; businesses: { name: string } | null }[]} />;
+  return (
+    <AdminView
+      businesses={((allBusinesses.data || []) as (LiveBusiness & { services: LiveService[] })[])}
+      reviews={(reviews.data || []) as unknown as { id: string; rating: number; body: string; report_reason: string | null; businesses: { name: string } | null }[]}
+      bookings={(bookings.data || []) as LiveBooking[]}
+    />
+  );
 }
