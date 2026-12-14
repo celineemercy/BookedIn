@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireBusinessOwner, requireIdentity } from "@/lib/permissions";
 import { isBookingLaunchReady } from "@/lib/launch";
@@ -51,7 +51,7 @@ export async function changeBookingStatus(input: { bookingId: string; action: "a
     }
     const { data, error } = await admin.from("bookings").update({ status, cancellation_reason: input.reason?.trim() || null, updated_at: new Date().toISOString() }).eq("id", booking.id).eq("status", expected).select("id").single();
     if (error || !data) return { ok: false, error: "Status berubah. Muat ulang lalu coba lagi." };
-    revalidatePath("/account"); revalidatePath("/seller/dashboard");
+    revalidatePath("/account"); revalidatePath("/seller/dashboard"); revalidateTag("catalog", "max");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Gagal mengubah booking." }; }
 }

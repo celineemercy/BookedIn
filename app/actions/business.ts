@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { CATEGORIES } from "@/lib/live-types";
 import { requireAdmin, requireBusinessOwner, requireSeller } from "@/lib/permissions";
@@ -151,7 +151,7 @@ export async function moderateBusiness(businessId: string, decision: "approve" |
     if (decision === "reject" && !reason?.trim()) return { ok: false, error: "Isi alasan penolakan." };
     const { data, error } = await admin.from("businesses").update({ status: decision === "approve" ? "published" : "rejected", is_demo: decision === "approve" && isDemo, rejection_reason: decision === "reject" ? reason?.trim() : null, updated_at: new Date().toISOString() }).eq("id", businessId).eq("status", "pending_review").select("id").single();
     if (error || !data) return { ok: false, error: "Pengajuan sudah berubah atau tidak ditemukan." };
-    revalidatePath("/admin"); revalidatePath("/explore"); revalidatePath("/");
+    revalidatePath("/admin"); revalidatePath("/explore"); revalidatePath("/"); revalidateTag("catalog", "max");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Gagal meninjau toko." }; }
 }
