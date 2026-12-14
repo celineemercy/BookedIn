@@ -39,7 +39,7 @@ const accounts = [
   {
     key: "buyer",
     email: (process.env.PREVIEW_BUYER_EMAIL || "preview-buyer@bookedin.test").trim().toLowerCase(),
-    displayName: "Preview Buyer",
+    displayName: "Celine Mercy",
     role: "buyer",
     isAdmin: false,
   },

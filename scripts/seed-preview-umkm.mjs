@@ -353,7 +353,7 @@ async function seedSamplePendingBooking(sellerBusinessId, serviceId) {
       p_business_id: sellerBusinessId,
       p_service_id: serviceId,
       p_starts_at: startsAt,
-      p_customer_name: "Preview Buyer",
+      p_customer_name: "Celine Mercy",
       p_customer_phone: "+62 812-0000-9999",
     });
     if (bookingError) throw bookingError;
@@ -430,7 +430,7 @@ async function seedSampleReportedReview(barberBusinessId, serviceId) {
         p_business_id: barberBusinessId,
         p_service_id: serviceId,
         p_starts_at: startsAt,
-        p_customer_name: "Preview Buyer",
+        p_customer_name: "Celine Mercy",
         p_customer_phone: "+62 812-0000-9999",
       });
       if (bookingError) throw bookingError;
