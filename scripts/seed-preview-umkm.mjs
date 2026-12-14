@@ -366,6 +366,118 @@ async function seedSamplePendingBooking(sellerBusinessId, serviceId) {
   }
 }
 
+async function seedSampleReportedReview(barberBusinessId, serviceId) {
+  const credsPath = path.join(rootDir, ".preview-credentials.local.json");
+  if (!publishableKey || !fs.existsSync(credsPath)) {
+    return { skipped: true, reason: "Missing publishable key or .preview-credentials.local.json" };
+  }
+  const creds = JSON.parse(fs.readFileSync(credsPath, "utf8"));
+  const buyer = creds?.accounts?.buyer;
+  if (!buyer?.email || !buyer?.password) {
+    return { skipped: true, reason: "Buyer credentials not found" };
+  }
+
+  // Check if a reported review already exists for this business
+  const { data: existingReview } = await admin
+    .from("reviews")
+    .select("id")
+    .eq("business_id", barberBusinessId)
+    .not("reported_at", "is", null)
+    .limit(1);
+
+  if (existingReview && existingReview.length > 0) {
+    return { skipped: false, existing: true, reviewId: existingReview[0].id };
+  }
+
+  // Find or create a completed booking for this buyer & business
+  let bookingId;
+  const { data: completedBookings } = await admin
+    .from("bookings")
+    .select("id")
+    .eq("business_id", barberBusinessId)
+    .eq("customer_id", buyer.id)
+    .eq("status", "completed")
+    .limit(1);
+
+  if (completedBookings && completedBookings.length > 0) {
+    bookingId = completedBookings[0].id;
+  } else {
+    const tomorrow = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    const jakartaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(tomorrow);
+    const startsAt = `${jakartaDate}T14:00:00+07:00`;
+
+    const { data: setting } = await admin
+      .from("platform_settings")
+      .select("enabled")
+      .eq("key", "bookings_open")
+      .maybeSingle();
+    const wasOpen = Boolean(setting?.enabled);
+
+    try {
+      if (!wasOpen) {
+        await admin.from("platform_settings").upsert({ key: "bookings_open", enabled: true }, { onConflict: "key" });
+      }
+      const buyerClient = createClient(supabaseUrl, publishableKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error: signInError } = await buyerClient.auth.signInWithPassword({
+        email: buyer.email,
+        password: buyer.password,
+      });
+      if (signInError) throw signInError;
+
+      const { data: newBookingId, error: bookingError } = await buyerClient.rpc("create_booking", {
+        p_business_id: barberBusinessId,
+        p_service_id: serviceId,
+        p_starts_at: startsAt,
+        p_customer_name: "Preview Buyer",
+        p_customer_phone: "+62 812-0000-9999",
+      });
+      if (bookingError) throw bookingError;
+      bookingId = String(newBookingId);
+
+      // Mark booking as completed (3 days ago) so it also shows in completed revenue!
+      const pastStart = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      const pastEnd = new Date(pastStart.getTime() + 45 * 60 * 1000);
+      const { error: updateErr } = await admin
+        .from("bookings")
+        .update({
+          status: "completed",
+          starts_at: pastStart.toISOString(),
+          ends_at: pastEnd.toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", bookingId);
+      if (updateErr) throw updateErr;
+    } finally {
+      if (!wasOpen) {
+        await admin.from("platform_settings").upsert({ key: "bookings_open", enabled: false }, { onConflict: "key" });
+      }
+    }
+  }
+
+  const { data: review, error: reviewErr } = await admin
+    .from("reviews")
+    .upsert(
+      {
+        booking_id: bookingId,
+        business_id: barberBusinessId,
+        customer_id: buyer.id,
+        rating: 2,
+        body: "Contoh ulasan yang dilaporkan: komentar tidak relevan / promosi tautan luar (data uji moderasi admin).",
+        visible: true,
+        reported_at: new Date().toISOString(),
+        report_reason: "Spam / komentar tidak relevan dengan layanan.",
+      },
+      { onConflict: "booking_id" }
+    )
+    .select("id")
+    .single();
+  if (reviewErr) throw reviewErr;
+
+  return { skipped: false, existing: false, reviewId: review.id };
+}
+
 async function main() {
   const seeded = [];
   for (const shop of DEMO_SHOPS) {
@@ -384,6 +496,15 @@ async function main() {
   } else {
     console.log(
       `Sample pending booking ${bookingResult.existing ? "already exists" : "created"}: id=${bookingResult.bookingId}, starts_at=${bookingResult.startsAt}`
+    );
+  }
+
+  const reviewResult = await seedSampleReportedReview(seeded[1].businessId, seeded[1].firstServiceId);
+  if (reviewResult.skipped) {
+    console.log(`Sample reported review skipped: ${reviewResult.reason}`);
+  } else {
+    console.log(
+      `Sample reported review ${reviewResult.existing ? "already exists" : "created"}: id=${reviewResult.reviewId}`
     );
   }
 }

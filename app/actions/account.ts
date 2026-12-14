@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { requireAdmin, requireIdentity } from "@/lib/permissions";
 import type { ActionResponse } from "./booking";
 import { canReviewBooking } from "@/lib/booking-policy";
@@ -28,7 +28,7 @@ export async function toggleFavorite(businessId: string): Promise<ActionResponse
       ? await admin.from("favorites").delete().eq("customer_id", user.id).eq("business_id", businessId)
       : await admin.from("favorites").insert({ customer_id: user.id, business_id: businessId });
     if (result.error) throw result.error;
-    revalidatePath("/account"); revalidatePath("/explore");
+    revalidatePath("/account"); revalidatePath("/explore"); revalidateTag("catalog", "max"); revalidatePath("/");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Favorit gagal diubah." }; }
 }
@@ -41,7 +41,7 @@ export async function submitReview(input: { bookingId: string; rating: number; b
     if (!booking || !canReviewBooking(booking.status, booking.customer_id, user.id)) return { ok: false, error: "Ulasan hanya tersedia untuk kunjungan selesai." };
     const { error } = await admin.from("reviews").insert({ booking_id: input.bookingId, business_id: booking.business_id, customer_id: user.id, rating: input.rating, body: input.body.trim() });
     if (error) return { ok: false, error: error.code === "23505" ? "Kunjungan ini sudah diulas." : error.message };
-    revalidatePath("/account"); revalidatePath("/explore");
+    revalidatePath("/account"); revalidatePath("/explore"); revalidateTag("catalog", "max"); revalidatePath("/");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ulasan gagal dikirim." }; }
 }
@@ -62,7 +62,7 @@ export async function moderateReview(reviewId: string, hide: boolean): Promise<A
     const { admin } = await requireAdmin();
     const { error } = await admin.from("reviews").update({ visible: !hide, reported_at: null, report_reason: null }).eq("id", reviewId);
     if (error) throw error;
-    revalidatePath("/admin"); revalidatePath("/explore");
+    revalidatePath("/admin"); revalidatePath("/explore"); revalidateTag("catalog", "max");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Ulasan gagal ditinjau." }; }
 }

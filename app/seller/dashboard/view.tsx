@@ -185,7 +185,12 @@ function SellerBookingRow({ booking, onNotify, nowMs }: { booking: LiveBooking; 
           )}
           {booking.status === "accepted" && !cancelling && (
             <>
-              <button disabled={pending || new Date(booking.ends_at).getTime() > nowMs} onClick={() => act("complete")} className="btn-primary !min-h-10 !px-4 text-sm">
+              <button
+                disabled={pending || new Date(booking.ends_at).getTime() > nowMs}
+                title={new Date(booking.ends_at).getTime() > nowMs ? "Tersedia setelah jadwal kunjungan selesai" : undefined}
+                onClick={() => act("complete")}
+                className="btn-primary !min-h-10 !px-4 text-sm"
+              >
                 {pending ? "Memproses..." : "Selesai"}
               </button>
               <button disabled={pending} onClick={() => setCancelling(true)} className="btn-outline !min-h-10 !px-4 text-sm">
@@ -412,7 +417,7 @@ function HoursEditor({ businessId, hours: initial, blocks, onNotify }: { busines
       <div className="mt-8 border-t border-[#EBDCD3] pt-6">
         <h3 className="font-extrabold">Tanggal tutup khusus</h3>
         <div className="mt-4 flex flex-wrap gap-2">
-          <input aria-label="Tanggal tutup" type="date" value={blockDate} onChange={event => setBlockDate(event.target.value)} className="field max-w-xs" />
+          <input aria-label="Tanggal tutup" type="date" min={new Date().toISOString().slice(0, 10)} value={blockDate} onChange={event => setBlockDate(event.target.value)} className="field max-w-xs" />
           <button
             disabled={!blockDate || pending}
             onClick={() => startTransition(async () => {
