@@ -10,7 +10,7 @@ export function LiveBusinessCard({ business, distance, saved = false, signedIn =
   const service = [...(business.services || [])].filter(item => item.active).sort((a, b) => a.price_idr - b.price_idr)[0];
   return <article className="group overflow-hidden rounded-[24px] border border-[#EBDCD3] bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-soft">
     <div className="relative h-52 bg-[#FFF0E8]">{business.cover_url ? <Image src={business.cover_url} alt={`Foto ${business.name}`} fill sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw" className="object-cover" /> : <div className="flex h-full items-center justify-center text-5xl">✳</div>}
-      <span className="absolute left-4 top-4 rounded-full bg-paper px-3 py-1.5 text-xs font-bold text-accentText">{business.category}</span>
+      <span className="absolute left-4 top-4 rounded-full bg-paper px-3 py-1.5 text-xs font-bold text-accentText">{business.is_demo ? "Demo · " : ""}{business.category}</span>
       <div className="absolute right-4 top-4"><FavoriteButton businessId={business.id} initial={saved} signedIn={signedIn} /></div>
     </div>
     <Link href={`/business/${business.slug}`} className="block p-5"><div className="flex items-start justify-between gap-3"><h3 className="text-xl font-extrabold leading-snug">{business.name}</h3><ArrowUpRight size={20} className="shrink-0 text-accentText" /></div>

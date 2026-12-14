@@ -6,7 +6,7 @@ export type LiveService = { id: string; business_id: string; name: string; durat
 export type LiveBusiness = {
   id: string; owner_id: string; slug: string; name: string; category: Category; area: string;
   address: string; contact_phone: string; description: string; lat: number; lng: number; cover_url: string | null;
-  gallery_urls: string[]; status: BusinessStatus; rejection_reason: string | null;
+  gallery_urls: string[]; status: BusinessStatus; is_demo: boolean; rejection_reason: string | null;
   services?: LiveService[]; next_available?: string | null; available_days?: string[]; rating?: number | null; review_count?: number;
 };
 export type LiveBooking = {
