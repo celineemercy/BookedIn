@@ -507,6 +507,24 @@ async function main() {
       `Sample reported review ${reviewResult.existing ? "already exists" : "created"}: id=${reviewResult.reviewId}`
     );
   }
+
+  // Seed 2 saved/favorite businesses for Preview Buyer
+  const credsPath = path.join(rootDir, ".preview-credentials.local.json");
+  if (fs.existsSync(credsPath)) {
+    const creds = JSON.parse(fs.readFileSync(credsPath, "utf8"));
+    const buyerId = creds?.accounts?.buyer?.id;
+    if (buyerId) {
+      const favIds = [seeded[0].businessId, seeded[2].businessId];
+      const { error: favError } = await admin
+        .from("favorites")
+        .upsert(
+          favIds.map((business_id) => ({ customer_id: buyerId, business_id })),
+          { onConflict: "customer_id,business_id" }
+        );
+      if (favError) throw favError;
+      console.log(`Sample favorites seeded for Preview Buyer: ${seeded[0].name}, ${seeded[2].name}`);
+    }
+  }
 }
 
 main().catch((err) => {
