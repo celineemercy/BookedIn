@@ -66,8 +66,7 @@ export function MapPinPicker({ value, onChange, compact = false }: { value: Poin
     map.current?.panTo([value.lat, value.lng]);
   }, [value.lat, value.lng]);
 
-  const search = async (event: React.FormEvent) => {
-    event.preventDefault();
+  const search = async () => {
     if (!address.trim()) return;
     setLoading(true);
     setError("");
@@ -94,21 +93,27 @@ export function MapPinPicker({ value, onChange, compact = false }: { value: Poin
 
   return (
     <div className="space-y-3">
-      <form onSubmit={search} className="flex gap-2">
+      <div role="search" className="flex gap-2">
         <label className="flex flex-1 items-center gap-2 rounded-xl border border-[#E8D8CF] bg-white px-3">
           <Search size={17} className="text-accentText" />
           <span className="sr-only">Cari alamat di peta</span>
           <input
             value={address}
             onChange={(event) => setAddress(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                search();
+              }
+            }}
             placeholder="Cari jalan atau area (OpenStreetMap)"
             className="w-full py-3 outline-none"
           />
         </label>
-        <button type="submit" disabled={loading} className="btn-outline !min-h-10 !px-4 text-sm">
+        <button type="button" onClick={search} disabled={loading} className="btn-outline !min-h-10 !px-4 text-sm">
           {loading ? "Mencari..." : "Cari"}
         </button>
-      </form>
+      </div>
       <div
         ref={container}
         role="application"
