@@ -170,6 +170,29 @@ const DEMO_SHOPS = [
       { name: "Lulur Jawa & Mandi Rempah", duration_minutes: 90, price_idr: 320000 },
     ],
   },
+  {
+    ownerEmail: "demo-pending-seller@bookedin.test",
+    ownerName: "Calon Mitra Salon Kemayoran",
+    slug: "salon-harmoni-kemayoran-demo",
+    name: "Salon Harmoni Kemayoran (Demo Pengajuan)",
+    category: "Salon",
+    area: "Jakarta Pusat",
+    address: "Jl. Benyamin Sueb No. 25, Kemayoran, Jakarta Pusat",
+    contact_phone: "+62 812-8800-1105",
+    description:
+      "Contoh pengajuan usaha baru yang menunggu peninjauan admin di /admin. Menyediakan perawatan rambut, blow dry, dan hair spa.",
+    lat: -6.1562,
+    lng: 106.8511,
+    status: "pending_review",
+    cover_url: "https://images.unsplash.com/photo-1521590832167-7bcbfaa6381f?auto=format&fit=crop&w=1200&q=80",
+    gallery_urls: [
+      "https://images.unsplash.com/photo-1562322140-8baeececf3df?auto=format&fit=crop&w=1000&q=80",
+    ],
+    services: [
+      { name: "Haircut & Blow Dry", duration_minutes: 45, price_idr: 120000 },
+      { name: "Hair Spa Vitamin", duration_minutes: 60, price_idr: 175000 },
+    ],
+  },
 ];
 
 async function upsertBusiness(shop) {
@@ -197,7 +220,7 @@ async function upsertBusiness(shop) {
         lng: shop.lng,
         cover_url: shop.cover_url,
         gallery_urls: shop.gallery_urls,
-        status: "published",
+        status: shop.status || "published",
         is_demo: true,
         updated_at: new Date().toISOString(),
       })
@@ -222,7 +245,7 @@ async function upsertBusiness(shop) {
         lng: shop.lng,
         cover_url: shop.cover_url,
         gallery_urls: shop.gallery_urls,
-        status: "published",
+        status: shop.status || "published",
         is_demo: true,
       })
       .select("id")
