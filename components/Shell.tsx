@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CalendarCheck2, Menu, X } from "lucide-react";
 import { useState } from "react";
+import { canAccessAdmin, canAccessSeller, type UserRole } from "@/lib/roles";
 
 export function Logo() {
   return <Link href="/" aria-label="BookedIn, kembali ke beranda" className="inline-flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-ink">
@@ -12,12 +13,13 @@ export function Logo() {
   </Link>;
 }
 
-export function Header({ signedIn }: { signedIn: boolean }) {
+export function Header({ signedIn, role }: { signedIn: boolean; role?: UserRole | null }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const links = [
     { href: "/explore", label: "Jelajahi tempat" },
-    { href: "/seller/dashboard", label: "Untuk pemilik usaha" },
+    ...(!signedIn || (role && canAccessSeller(role)) ? [{ href: "/seller/dashboard", label: "Untuk pemilik usaha" }] : []),
+    ...(role && canAccessAdmin(role) ? [{ href: "/admin", label: "Admin" }] : []),
   ];
   const account = { href: signedIn ? "/account" : "/login", label: signedIn ? "Akun saya" : "Masuk" };
   return <header className="sticky top-0 z-50 border-b border-[#E9E4DE] bg-paper/95 backdrop-blur">

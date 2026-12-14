@@ -1,6 +1,7 @@
 import "server-only";
 import { createSupabaseServerClient } from "./supabase/server";
 import type { LiveBusiness, LiveBooking } from "./live-types";
+import { normalizeRole, type UserRole } from "./roles";
 import { addJakartaDays, findSlots, jakartaDate, nextAvailable, type BusySlot, type DateBlock, type WeeklyHour } from "./scheduling";
 
 export async function getPublicBusinesses(): Promise<LiveBusiness[]> {
@@ -60,6 +61,13 @@ export async function getCurrentUser() {
   if (!client) return null;
   const { data: { user } } = await client.auth.getUser();
   return user;
+}
+
+export async function getCurrentUserRole(userId: string): Promise<UserRole> {
+  const client = await createSupabaseServerClient();
+  if (!client) return "buyer";
+  const { data } = await client.from("profiles").select("role, is_admin").eq("id", userId).maybeSingle();
+  return normalizeRole(data?.role, data?.is_admin);
 }
 
 export async function getMyBookings(): Promise<LiveBooking[]> {

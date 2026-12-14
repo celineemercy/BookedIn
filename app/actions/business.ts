@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { CATEGORIES } from "@/lib/live-types";
-import { requireAdmin, requireBusinessOwner, requireIdentity } from "@/lib/permissions";
+import { requireAdmin, requireBusinessOwner, requireSeller } from "@/lib/permissions";
 import type { ActionResponse } from "./booking";
 
 const basicsSchema = z.object({
@@ -17,7 +17,7 @@ const basicsSchema = z.object({
 export async function saveBusinessBasics(input: z.infer<typeof basicsSchema>): Promise<ActionResponse> {
   try {
     const value = basicsSchema.parse(input);
-    const { user, admin } = await requireIdentity();
+    const { user, admin } = await requireSeller();
     if (value.businessId) {
       const { business } = await requireBusinessOwner(value.businessId);
       const status = business.status === "published" ? "pending_review" : business.status;
