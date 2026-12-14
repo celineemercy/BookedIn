@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { KeyRound, Lock, ShieldCheck, UserPlus } from "lucide-react";
+import { CalendarClock, CheckCircle2, KeyRound, Lock, MapPin, ShieldCheck, Store, UserPlus } from "lucide-react";
 import { requestPasswordReset, signInWithPassword, signUpWithPassword } from "@/app/actions/auth";
 
 type Mode = "login" | "register" | "forgot";
@@ -43,6 +43,30 @@ export default async function LoginPage({
           <span>
             Pendaftaran baru otomatis dimulai sebagai akun pembeli. Akses pemilik usaha dan admin hanya diberikan melalui alur terverifikasi.
           </span>
+        </div>
+
+        <div className="mt-5 rounded-2xl border border-[#EBDCD3] bg-white p-5">
+          <div className="flex items-center gap-2 text-sm font-extrabold text-accentText">
+            <Store size={17} />
+            <span>Preview alur daftar sebagai pemilik usaha (Seller)</span>
+          </div>
+          <p className="mt-1.5 text-xs leading-5 text-muted">
+            Setelah akun pemilik usaha aktif, kamu dapat mendaftarkan satu tempat usaha dalam 3 langkah:
+          </p>
+          <ol className="mt-4 space-y-2.5 text-xs">
+            <li className="flex items-start gap-2.5">
+              <MapPin size={15} className="mt-0.5 shrink-0 text-accentText" />
+              <span><strong>1. Info &amp; pin lokasi:</strong> Isi nama usaha, kategori, alamat, kontak, dan titik peta OpenStreetMap.</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <CalendarClock size={15} className="mt-0.5 shrink-0 text-accentText" />
+              <span><strong>2. Layanan, jam buka &amp; foto:</strong> Atur daftar layanan, harga, durasi, jam operasional, dan foto tempat.</span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-[#17643A]" />
+              <span><strong>3. Peninjauan admin:</strong> Tim BookedIn meninjau profil tokomu sebelum tayang publik di katalog.</span>
+            </li>
+          </ol>
         </div>
       </div>
 
