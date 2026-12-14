@@ -1,16 +1,17 @@
 import "server-only";
+import { cache } from "react";
 import { createSupabaseAdminClient } from "./supabase/admin";
 import { getCurrentUser } from "./live-data";
 import { canAccessAdmin, canAccessSeller, normalizeRole, type UserRole } from "./roles";
 
-export async function requireIdentity() {
+export const requireIdentity = cache(async () => {
   const user = await getCurrentUser();
   const admin = createSupabaseAdminClient();
   if (!user || !admin) throw new Error("Masuk ke akun untuk melanjutkan.");
   const { data } = await admin.from("profiles").select("role, is_admin").eq("id", user.id).maybeSingle();
   const role: UserRole = normalizeRole(data?.role, data?.is_admin);
   return { user, admin, role };
-}
+});
 
 export async function requireSeller() {
   const identity = await requireIdentity();

@@ -87,6 +87,11 @@ const DEMO_SHOPS = [
       "Salon rambut modern di area Senopati dengan layanan potong, styling, creambath herbal, dan pewarnaan rambut oleh stylist berpengalaman.",
     lat: -6.2305,
     lng: 106.8095,
+    cover_url: "https://images.unsplash.com/photo-1560066984-138dadb4c035?auto=format&fit=crop&w=1200&q=80",
+    gallery_urls: [
+      "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1595476108010-b4d1f102b1b1?auto=format&fit=crop&w=1000&q=80",
+    ],
     services: [
       { name: "Potong & Blow Styling", duration_minutes: 45, price_idr: 165000 },
       { name: "Creambath Herbal & Pijat Bahu", duration_minutes: 60, price_idr: 195000 },
@@ -106,6 +111,11 @@ const DEMO_SHOPS = [
       "Barbershop klasik dan rapi di Menteng. Menyediakan potong rambut presisi, cukur jenggot handuk hangat, dan pijat kepala ringan.",
     lat: -6.1912,
     lng: 106.8265,
+    cover_url: "https://images.unsplash.com/photo-1585747860715-2ba37e788b70?auto=format&fit=crop&w=1200&q=80",
+    gallery_urls: [
+      "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=1000&q=80",
+    ],
     services: [
       { name: "Executive Haircut & Wash", duration_minutes: 45, price_idr: 95000 },
       { name: "Beard Trim & Hot Towel", duration_minutes: 30, price_idr: 65000 },
@@ -125,6 +135,11 @@ const DEMO_SHOPS = [
       "Studio manicure, pedicure, dan nail art minimalis dengan peralatan steril serta pilihan warna gel polish tahan lama.",
     lat: -6.2607,
     lng: 106.8133,
+    cover_url: "https://images.unsplash.com/photo-1604654894610-df63bc536371?auto=format&fit=crop&w=1200&q=80",
+    gallery_urls: [
+      "https://images.unsplash.com/photo-1519014816548-bf5fe059798b?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1632345031435-8727f6897d53?auto=format&fit=crop&w=1000&q=80",
+    ],
     services: [
       { name: "Classic Gel Manicure", duration_minutes: 60, price_idr: 175000 },
       { name: "Spa Pedicure & Scrub", duration_minutes: 60, price_idr: 190000 },
@@ -144,6 +159,11 @@ const DEMO_SHOPS = [
       "Ruang relaksasi tenang untuk pijat aromaterapi, refleksi kaki, dan lulur tradisional Jawa di Jakarta Utara.",
     lat: -6.1574,
     lng: 106.9062,
+    cover_url: "https://images.unsplash.com/photo-1544161515-4ab6ce6db874?auto=format&fit=crop&w=1200&q=80",
+    gallery_urls: [
+      "https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1000&q=80",
+      "https://images.unsplash.com/photo-1519823551278-64ac92734fb1?auto=format&fit=crop&w=1000&q=80",
+    ],
     services: [
       { name: "Aromatherapy Full Body Massage", duration_minutes: 90, price_idr: 280000 },
       { name: "Refleksi Kaki & Punggung", duration_minutes: 60, price_idr: 145000 },
@@ -175,6 +195,8 @@ async function upsertBusiness(shop) {
         description: shop.description,
         lat: shop.lat,
         lng: shop.lng,
+        cover_url: shop.cover_url,
+        gallery_urls: shop.gallery_urls,
         status: "published",
         is_demo: true,
         updated_at: new Date().toISOString(),
@@ -198,6 +220,8 @@ async function upsertBusiness(shop) {
         description: shop.description,
         lat: shop.lat,
         lng: shop.lng,
+        cover_url: shop.cover_url,
+        gallery_urls: shop.gallery_urls,
         status: "published",
         is_demo: true,
       })
