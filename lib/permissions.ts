@@ -6,8 +6,9 @@ import { canAccessAdmin, canAccessSeller, normalizeRole, type UserRole } from ".
 
 export const requireIdentity = cache(async () => {
   const user = await getCurrentUser();
+  if (!user) throw new Error("Masuk ke akun untuk melanjutkan.");
   const admin = createSupabaseAdminClient();
-  if (!user || !admin) throw new Error("Masuk ke akun untuk melanjutkan.");
+  if (!admin) throw new Error("Konfigurasi server (SUPABASE_SERVICE_ROLE_KEY) belum disetel.");
   const { data } = await admin.from("profiles").select("role, is_admin").eq("id", user.id).maybeSingle();
   const role: UserRole = normalizeRole(data?.role, data?.is_admin);
   return { user, admin, role };
