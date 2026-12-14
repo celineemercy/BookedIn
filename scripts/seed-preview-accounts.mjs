@@ -35,8 +35,6 @@ if (!supabaseUrl || !serviceRoleKey) {
   process.exit(1);
 }
 
-const includeAdmin = process.argv.includes("--with-admin") || Boolean(process.env.PREVIEW_ADMIN_EMAIL);
-
 const accounts = [
   {
     key: "buyer",
@@ -52,17 +50,13 @@ const accounts = [
     role: "seller",
     isAdmin: false,
   },
-  ...(includeAdmin
-    ? [
-        {
-          key: "admin",
-          email: (process.env.PREVIEW_ADMIN_EMAIL || "preview-admin@bookedin.test").trim().toLowerCase(),
-          displayName: "Preview Admin",
-          role: "admin",
-          isAdmin: true,
-        },
-      ]
-    : []),
+  {
+    key: "admin",
+    email: (process.env.PREVIEW_ADMIN_EMAIL || "preview-admin@bookedin.test").trim().toLowerCase(),
+    displayName: "Preview Admin",
+    role: "admin",
+    isAdmin: true,
+  },
 ];
 
 function generateTemporaryPassword() {
