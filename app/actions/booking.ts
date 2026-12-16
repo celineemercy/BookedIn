@@ -27,6 +27,7 @@ export async function requestBooking(input: { businessId: string; serviceId: str
 
 export async function changeBookingStatus(input: { bookingId: string; action: "accept" | "decline" | "cancel_customer" | "cancel_seller" | "complete"; reason?: string }): Promise<ActionResponse> {
   try {
+    if (!["accept", "decline", "cancel_customer", "cancel_seller", "complete"].includes(input.action)) return { ok: false, error: "Tindakan booking tidak valid." };
     const { user, admin } = await requireIdentity();
     const { data: booking } = await admin.from("bookings").select("id, business_id, customer_id, status, starts_at, ends_at, expires_at").eq("id", input.bookingId).single();
     if (!booking) return { ok: false, error: "Booking tidak ditemukan." };
