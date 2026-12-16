@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarCheck2, MapPin, Search, Scissors, Sparkles, Hand, Flower2 } from "lucide-react";
-import { getPublicBusinesses } from "@/lib/live-data";
+import { getCurrentUser, getPublicBusinesses } from "@/lib/live-data";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { CATEGORIES, JAKARTA_AREAS } from "@/lib/live-types";
 import { LiveBusinessCard } from "@/components/LiveBusinessCard";
 import { TrackPageEvent } from "@/components/TrackPageEvent";
@@ -9,7 +10,10 @@ const icons = [Scissors, Sparkles, Hand, Flower2];
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
-  const businesses = await getPublicBusinesses();
+  const [businesses, user] = await Promise.all([getPublicBusinesses(), getCurrentUser()]);
+  const client = user ? await createSupabaseServerClient() : null;
+  const favResult = user && client ? await client.from("favorites").select("business_id").eq("customer_id", user.id) : null;
+  const favoriteIds = (favResult?.data || []).map(item => item.business_id);
   const featured = [...businesses].sort((a, b) => (a.next_available || "z").localeCompare(b.next_available || "z")).slice(0, 3);
   return <main><TrackPageEvent event="home_viewed" />
     <section className="overflow-hidden bg-[#FFF0E8]"><div className="container-page grid gap-8 py-12 lg:grid-cols-[1.1fr_.9fr] lg:items-center lg:py-20">
@@ -29,7 +33,7 @@ export default async function Home() {
     <section className="container-page py-14 md:py-20"><div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">Mulai dari sini</p><h2 className="mt-2 text-3xl font-extrabold tracking-tight">Lagi cari apa?</h2></div><Link href="/explore" className="inline-flex items-center gap-2 font-bold text-accentText">Semua tempat <ArrowRight size={18} /></Link></div><div className="grid grid-cols-2 gap-3 md:grid-cols-4">{CATEGORIES.map((category, index) => { const Icon = icons[index]; return <Link key={category} href={`/explore?category=${encodeURIComponent(category)}`} className="group flex min-h-40 flex-col justify-between rounded-[22px] border border-[#EBDCD3] bg-white p-5 transition hover:-translate-y-1 hover:border-accentText hover:shadow-soft"><span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFF0E8] text-accentText group-hover:bg-accentText group-hover:text-white"><Icon size={23} /></span><span className="flex items-center justify-between text-lg font-extrabold">{category}<ArrowRight size={17} className="text-accentText" /></span></Link>; })}</div></section>
 
     <section className="bg-[#FFF5EC] py-14 md:py-20"><div className="container-page"><div className="mb-7 flex flex-wrap items-end justify-between gap-4"><div><p className="eyebrow">Bisa kamu jelajahi</p><h2 className="mt-2 text-3xl font-extrabold tracking-tight">Tempat dengan jadwal terdekat</h2></div><Link href="/explore" className="font-bold text-accentText">Lihat katalog →</Link></div>
-      {featured.length ? <div className="grid gap-5 md:grid-cols-3">{featured.map(business => <LiveBusinessCard key={business.id} business={business} />)}</div> : <div className="rounded-[24px] border border-dashed border-[#E7B8A2] bg-white p-8"><h3 className="text-xl font-extrabold">Tempat terverifikasi segera hadir.</h3><p className="mt-2 max-w-xl text-muted">Kami sedang meninjau usaha pertama di BookedIn. Punya usaha kecantikan? Daftarkan usahamu agar dapat ditemukan pelanggan.</p><Link href="/seller/start" className="btn-outline mt-5">Daftarkan usaha <ArrowRight size={17} /></Link></div>}
+      {featured.length ? <div className="grid gap-5 md:grid-cols-3">{featured.map(business => <LiveBusinessCard key={business.id} business={business} saved={favoriteIds.includes(business.id)} signedIn={!!user} />)}</div> : <div className="rounded-[24px] border border-dashed border-[#E7B8A2] bg-white p-8"><h3 className="text-xl font-extrabold">Tempat terverifikasi segera hadir.</h3><p className="mt-2 max-w-xl text-muted">Kami sedang meninjau usaha pertama di BookedIn. Punya usaha kecantikan? Daftarkan usahamu agar dapat ditemukan pelanggan.</p><Link href="/seller/start" className="btn-outline mt-5">Daftarkan usaha <ArrowRight size={17} /></Link></div>}
     </div></section>
 
     <section className="container-page py-14 md:py-20"><div className="grid gap-8 overflow-hidden rounded-[30px] bg-accentText p-8 text-white md:grid-cols-[1fr_auto] md:items-center md:p-12"><div><p className="text-xs font-extrabold uppercase tracking-[.18em]">Untuk pemilik usaha</p><h2 className="mt-3 max-w-xl text-3xl font-extrabold tracking-tight md:text-4xl">Usahamu layak ditemukan lebih banyak orang.</h2><p className="mt-4 max-w-xl leading-7 text-white">Tampilkan layanan, atur ketersediaan, dan tanggapi permintaan booking dari satu dashboard.</p></div><Link href="/seller/start" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-white px-6 py-3 font-bold text-accentText">Daftarkan usaha <ArrowRight size={18} /></Link></div></section>

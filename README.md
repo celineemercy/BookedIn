@@ -1,90 +1,65 @@
 # BookedIn
 
-Next.js App Router, React, Tailwind CSS, Supabase, Mapbox, and Resend. The live catalog shows approved real businesses only.
+BookedIn is a service-booking marketplace for Jakarta, with an Indonesian interface. Customers discover businesses and request appointments; sellers manage services and schedules; admins review businesses and reported reviews.
 
-## Local development
+Built with Next.js App Router, React, TypeScript, Tailwind CSS, Supabase (Auth, PostgreSQL, Storage), Leaflet/OpenStreetMap, and Resend.
 
-Use Node.js 24 for the built-in TypeScript test runner. Copy `.env.example` to `.env.local`, then fill the development Supabase project values.
+## Quick start
 
-```bash
-npm install
+Requires Node.js 24 and npm. A Supabase development project is needed for authentication and persistent data.
+
+```sh
+npm ci
+cp .env.example .env.local
 npm run dev
 ```
 
-Without Supabase credentials, the live catalog, login, and account flows have no data. Without a Mapbox token, sellers can enter exact coordinates manually. Keep the service role key, Resend key, and cron secret server-side; never prefix them with `NEXT_PUBLIC_`.
+PowerShell: use `Copy-Item .env.example .env.local` for the copy step. Open [localhost:3000](http://localhost:3000).
 
-## Docker
+Without Supabase configuration, the public pages render an empty catalog. To use accounts, businesses, or bookings, follow [database setup](docs/SETUP.md). Contributors use their own project credentials; no shared production credentials are required.
 
-Build and run the production image with Docker Compose:
+## Features and boundaries
 
-```bash
-docker compose up --build
-```
+- Business discovery, favorites, location pins, and reviews from completed bookings.
+- Buyer, seller, and admin roles; new registrations always start as buyers.
+- One business per seller, with admin approval before publication.
+- Availability in Asia/Jakarta, 15-minute start increments, full-duration overlap protection, closures, and booking expiry.
+- Transactional email through a retryable outbox.
+- Optional demo fixtures, labeled in the catalog and restricted to designated buyers.
 
-The app is available at `http://localhost:3000`; the container health check uses `/api/health`. Compose reads values from the local `.env` file. Only `NEXT_PUBLIC_*` values are passed during the image build; service-role, email, and cron secrets are injected at runtime and are not stored in the image layers.
+The current location validation targets Jakarta. Booking stays disabled until both server and database launch gates are enabled. Seller access is assigned by a trusted operator; signup does not grant it automatically. This is an early project, and a successful build alone does not establish production readiness.
 
-To use another host port:
+## Configuration
 
-```bash
-PORT=8080 docker compose up --build
-```
+Copy [.env.example](.env.example). See [setup and deployment](docs/SETUP.md) for where each value comes from, role assignment, migrations, email, Docker, and launch gates. Maps use OpenStreetMap and Nominatim; no Mapbox token is required.
 
-In PowerShell, use `$env:PORT=8080; docker compose up --build` instead.
+## Development checks
 
-Build without Compose by passing any required public configuration as build arguments, then inject private configuration when the container starts:
-
-```bash
-docker build -t bookedin --build-arg NEXT_PUBLIC_SITE_URL=http://localhost:3000 .
-docker run --rm -p 3000:3000 --env-file .env bookedin
-```
-
-## Supabase setup
-
-1. Create **two separate Supabase projects**: one for the `dev` preview branch and one for `main` production. Use separate keys, data, Auth users, Storage, and email settings.
-2. Apply `supabase/migrations/202610170001_marketplace.sql` through `202610170007_one_business_per_owner.sql` in order to each project. Review every migration before running it. The first migration creates RLS policies, Storage bucket, booking exclusion constraint, and service snapshots. The booking launch gate leaves booking **closed** at the database level; later migrations prevent calendar edits from invalidating active bookings and limit each seller account to one business. The final migration stops if existing data has multiple businesses for one owner; consolidate those records before applying it.
-3. In Supabase Auth, configure email magic links and the exact site URL. Add redirect URLs for `https://YOUR_DOMAIN/auth/callback` and the preview domain. Configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp) with a verified Resend sending domain for production; Supabase's default email is not suitable for public launch.
-4. Sign in once with the operator email, then grant admin status in the Supabase SQL editor using the exact verified email:
-
-   ```sql
-   update public.profiles
-   set is_admin = true
-   where id = (select id from auth.users where email = 'operator@example.com');
-   ```
-
-   Admins review shops at `/admin`. Do not grant this flag from client code.
-5. Configure `RESEND_API_KEY`, `EMAIL_FROM`, and `CRON_SECRET`. Verify the sender domain. Enable Supabase Cron and `pg_net`. Create Vault secrets `bookedin_app_url` (the HTTPS site origin) and `bookedin_cron_secret` (the same value as `CRON_SECRET`), then apply `supabase/cron.sql`. The jobs expire pending bookings and retry queued email every five minutes. Check the outbox and job history during testing.
-
-## Launch gate
-
-Booking requires **both** `BOOKING_LAUNCH_READY=true` in the deployed server environment and `public.platform_settings.bookings_open=true` in that environment's database. Keep both false while setting up. Before enabling either in production:
-
-- Verify transactional and Auth emails arrive from the configured domain.
-- Approve at least one real seller and check its address, pin, services, hours, and photos.
-- Set the real operator name and privacy contact in the Vercel environment and review `/privacy` as the published notice.
-- Test request → seller accept/decline → customer status on separate devices, including cancellation, expiry, and an overlapping request.
-- Apply reviewed migrations and check build, accessibility, and mobile flow on the production candidate.
-
-After the checks, set the server environment variable and enable the matching database flag:
-
-```sql
-update public.platform_settings
-set enabled = true, updated_at = now()
-where key = 'bookings_open';
-```
-
-To stop new requests immediately, set the database flag back to `false`. Existing bookings remain visible and can still be managed.
-
-## Vercel branches
-
-Connect this repository in Vercel. Set **Production Branch** to `main`; pushes to `dev` create preview deployments. Configure Supabase, site URL, Resend, Mapbox, operator, and cron variables separately for Production and Preview. Never copy production service role credentials into Preview. Apply each project's migrations before deploying code that depends on them. Merge `dev` into `main` only after the launch gate checklist and cross-device tests pass.
-
-## Checks
-
-```bash
+```sh
 npm test
 npm run lint
+npm run typecheck
 npm run build
-npm run test:ui
 ```
 
-`npm test` covers WIB date handling, 15-minute steps, full service duration, overlap, closure, expiry, cancellation, and review eligibility. `test:ui` checks 390px and 1280px layouts plus serious WCAG issues against a running local server; set `BROWSER_EXECUTABLE` if Edge is installed elsewhere. Disposable local Postgres verification can use `tests/sql_bootstrap.sql`, the ordered migrations, `tests/sql_booking_verify.sql`, `node tests/concurrent-booking.mjs`, then `tests/sql_schedule_verify.sql` on port 55432. Email delivery and the full three-role journey still require a configured Supabase test project. Manual moderated usability testing and deployed Core Web Vitals measurement remain launch tasks.
+See [testing](docs/TESTING.md) for browser accessibility checks and disposable PostgreSQL verification. CI runs unit tests, lint, type checking, and a build without application secrets.
+
+## Project layout
+
+| Path | Purpose |
+| --- | --- |
+| `app/` | Routes, server actions, API endpoints, and global styles |
+| `components/` | Shared client and presentation components |
+| `lib/` | Scheduling, policies, role checks, data access, and integrations |
+| `supabase/migrations/` | Ordered database schema, constraints, functions, and RLS |
+| `supabase/cron.sql` | Optional scheduled expiry and email processing |
+| `scripts/` | Opt-in development fixtures |
+| `tests/` | Unit, browser, and SQL verification |
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Report vulnerabilities using [SECURITY.md](SECURITY.md). The [audit notes](docs/AUDIT.md) describe the review scope and remaining limitations.
+
+## License
+
+[MIT](LICENSE). Third-party dependencies, map data, and external photos retain their respective licenses and terms.

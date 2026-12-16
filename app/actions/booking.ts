@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireBusinessOwner, requireIdentity } from "@/lib/permissions";
 import { isBookingLaunchReady } from "@/lib/launch";
@@ -18,7 +18,7 @@ export async function requestBooking(input: { businessId: string; serviceId: str
       p_business_id: input.businessId, p_service_id: input.serviceId, p_starts_at: input.startsAt,
       p_customer_name: input.customerName, p_customer_phone: input.customerPhone || null,
     });
-    if (error) return { ok: false, error: error.code === "23P01" ? "Jadwal baru saja terisi. Pilih waktu lain." : error.message.includes("Booking is not open") ? "Booking belum dibuka. Silakan coba lagi nanti." : error.message };
+    if (error) return { ok: false, error: error.code === "23P01" ? "Jadwal baru saja terisi. Pilih waktu lain." : error.message.includes("Booking is not open") ? "Booking belum dibuka. Silakan coba lagi nanti." : error.message.includes("Demo booking is limited") ? "Booking demo hanya untuk akun pembeli yang ditunjuk." : error.message };
     revalidatePath("/account");
     revalidatePath("/seller/dashboard");
     return { ok: true, id: String(data) };
@@ -27,6 +27,7 @@ export async function requestBooking(input: { businessId: string; serviceId: str
 
 export async function changeBookingStatus(input: { bookingId: string; action: "accept" | "decline" | "cancel_customer" | "cancel_seller" | "complete"; reason?: string }): Promise<ActionResponse> {
   try {
+    if (!["accept", "decline", "cancel_customer", "cancel_seller", "complete"].includes(input.action)) return { ok: false, error: "Tindakan booking tidak valid." };
     const { user, admin } = await requireIdentity();
     const { data: booking } = await admin.from("bookings").select("id, business_id, customer_id, status, starts_at, ends_at, expires_at").eq("id", input.bookingId).single();
     if (!booking) return { ok: false, error: "Booking tidak ditemukan." };
@@ -51,7 +52,7 @@ export async function changeBookingStatus(input: { bookingId: string; action: "a
     }
     const { data, error } = await admin.from("bookings").update({ status, cancellation_reason: input.reason?.trim() || null, updated_at: new Date().toISOString() }).eq("id", booking.id).eq("status", expected).select("id").single();
     if (error || !data) return { ok: false, error: "Status berubah. Muat ulang lalu coba lagi." };
-    revalidatePath("/account"); revalidatePath("/seller/dashboard");
+    revalidatePath("/account"); revalidatePath("/seller/dashboard"); revalidateTag("catalog", "max");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Gagal mengubah booking." }; }
 }
