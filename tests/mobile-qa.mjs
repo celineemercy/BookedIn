@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import AxeBuilder from "@axe-core/playwright";
 
-const executablePath = process.env.BROWSER_EXECUTABLE || "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const executablePath = process.env.BROWSER_EXECUTABLE;
 const base = process.env.SITE_URL || "http://localhost:3000";
-const browser = await chromium.launch({ executablePath, headless: true });
+const browser = await chromium.launch({ ...(executablePath ? { executablePath } : { channel: "chromium" }), headless: true });
 const failures = [];
 try {
   for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
