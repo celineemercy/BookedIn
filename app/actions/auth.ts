@@ -5,11 +5,13 @@ import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { defaultHomeForRole, normalizeRole } from "@/lib/roles";
 
+import { safeRedirectPath } from "@/lib/redirect";
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function sanitizeNext(next: string | null | undefined): string | null {
   if (!next) return null;
-  if (next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login")) return next;
+  if (safeRedirectPath(next, "") && !next.startsWith("/login")) return next;
   return null;
 }
 
