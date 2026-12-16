@@ -12,3 +12,7 @@ coverage
 out
 tsconfig.tsbuildinfo
 README.md
+
+.preview-credentials*.json
+*.pem
+*.key

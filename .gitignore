@@ -8,3 +8,12 @@ tsconfig.tsbuildinfo
 .tmp-pg-server.log
 .qa-*.png
 .preview-credentials.local.json
+
+# Local secrets, logs, and generated reports
+.preview-credentials*.json
+*.pem
+*.key
+*.log
+coverage/
+playwright-report/
+test-results/
