@@ -25,6 +25,12 @@ const rootDir = process.cwd();
 loadEnvFile(path.join(rootDir, ".env.local"));
 loadEnvFile(path.join(rootDir, ".env"));
 
+// These scripts mutate users and demo data. Require an explicit disposable-project opt-in.
+if (process.env.ALLOW_DEMO_SEED !== "true") {
+  console.error("Set ALLOW_DEMO_SEED=true only for a disposable development Supabase project.");
+  process.exit(1);
+}
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -39,7 +45,7 @@ const accounts = [
   {
     key: "buyer",
     email: (process.env.PREVIEW_BUYER_EMAIL || "preview-buyer@bookedin.test").trim().toLowerCase(),
-    displayName: "Celine Mercy",
+    displayName: "Preview Buyer",
     role: "buyer",
     isAdmin: false,
   },

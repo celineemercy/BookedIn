@@ -25,6 +25,12 @@ const rootDir = process.cwd();
 loadEnvFile(path.join(rootDir, ".env.local"));
 loadEnvFile(path.join(rootDir, ".env"));
 
+// These scripts mutate users and demo data. Require an explicit disposable-project opt-in.
+if (process.env.ALLOW_DEMO_SEED !== "true") {
+  console.error("Set ALLOW_DEMO_SEED=true only for a disposable development Supabase project.");
+  process.exit(1);
+}
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -353,7 +359,7 @@ async function seedSamplePendingBooking(sellerBusinessId, serviceId) {
       p_business_id: sellerBusinessId,
       p_service_id: serviceId,
       p_starts_at: startsAt,
-      p_customer_name: "Celine Mercy",
+      p_customer_name: "Preview Buyer",
       p_customer_phone: "+62 812-0000-9999",
     });
     if (bookingError) throw bookingError;
@@ -430,7 +436,7 @@ async function seedSampleReportedReview(barberBusinessId, serviceId) {
         p_business_id: barberBusinessId,
         p_service_id: serviceId,
         p_starts_at: startsAt,
-        p_customer_name: "Celine Mercy",
+        p_customer_name: "Preview Buyer",
         p_customer_phone: "+62 812-0000-9999",
       });
       if (bookingError) throw bookingError;
