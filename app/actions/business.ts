@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { CATEGORIES } from "@/lib/live-types";
 import { requireAdmin, requireBusinessOwner, requireSeller } from "@/lib/permissions";
+import { hasPhotoSignature, isBusinessPhoto, PHOTO_PUBLIC_BUCKET, PHOTO_STAGING_BUCKET, photoExtensions } from "@/lib/business-photo";
 import type { ActionResponse } from "./booking";
 
 const basicsSchema = z.object({
@@ -110,21 +111,81 @@ export async function setDateClosure(businessId: string, date: string, closed: b
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Tanggal gagal diubah." }; }
 }
 
-export async function uploadBusinessPhoto(businessId: string, formData: FormData, kind: "cover" | "gallery" = "cover"): Promise<ActionResponse> {
+const photoUploadSchema = z.object({
+  businessId: z.uuid(), uploadId: z.uuid(), kind: z.enum(["cover", "gallery"]),
+  contentType: z.string(), size: z.number(),
+});
+type PhotoUpload = z.infer<typeof photoUploadSchema>;
+const invalidPhoto = "Pilih JPG, PNG, atau WebP maksimal 5 MB.";
+const fullGallery = "Maksimal lima foto tambahan.";
+
+export async function beginBusinessPhotoUpload(input: PhotoUpload): Promise<
+  { ok: true; path: string; token?: string } | { ok: false; error: string }
+> {
+  const parsed = photoUploadSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: invalidPhoto };
+  const { businessId, uploadId, kind, contentType, size } = parsed.data;
+  if (!isBusinessPhoto(size, contentType)) return { ok: false, error: invalidPhoto };
+
   try {
     const { admin, business } = await requireBusinessOwner(businessId);
-    const file = formData.get("photo");
-    if (!(file instanceof File) || file.size > 5 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) return { ok: false, error: "Pilih JPG, PNG, atau WebP maksimal 5 MB." };
-    if (kind === "gallery" && business.gallery_urls.length >= 5) return { ok: false, error: "Maksimal lima foto tambahan." };
-    const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-    const path = `${businessId}/${crypto.randomUUID()}.${ext}`;
-    const { error } = await admin.storage.from("business-images").upload(path, file, { contentType: file.type, upsert: false });
+    const path = `${businessId}/${kind}-${uploadId}.${photoExtensions[contentType]}`;
+    const publicBucket = admin.storage.from(PHOTO_PUBLIC_BUCKET);
+    const url = publicBucket.getPublicUrl(path).data.publicUrl;
+    if (kind === "gallery" && business.gallery_urls.length >= 5 && !business.gallery_urls.includes(url)) {
+      return { ok: false, error: fullGallery };
+    }
+    const staging = admin.storage.from(PHOTO_STAGING_BUCKET);
+    const [uploaded, published] = await Promise.all([staging.info(path), publicBucket.info(path)]);
+    if (uploaded.data || published.data) return { ok: true, path };
+    const { data, error } = await staging.createSignedUploadUrl(path, { upsert: false });
     if (error) throw error;
-    const { data } = admin.storage.from("business-images").getPublicUrl(path);
-    const photos = kind === "gallery" ? { gallery_urls: [...business.gallery_urls, data.publicUrl] } : { cover_url: data.publicUrl };
-    const { error: saveError } = await admin.from("businesses").update({ ...photos, status: business.status === "published" ? "pending_review" : business.status, updated_at: new Date().toISOString() }).eq("id", businessId);
-    if (saveError) throw saveError;
+    return { ok: true, path, token: data.token };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : "Foto gagal diunggah." };
+  }
+}
+
+export async function finishBusinessPhotoUpload(input: PhotoUpload): Promise<ActionResponse> {
+  const parsed = photoUploadSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: invalidPhoto };
+  const { businessId, uploadId, kind, contentType, size } = parsed.data;
+  if (!isBusinessPhoto(size, contentType)) return { ok: false, error: invalidPhoto };
+
+  try {
+    const { admin, user } = await requireBusinessOwner(businessId);
+    const path = `${businessId}/${kind}-${uploadId}.${photoExtensions[contentType]}`;
+    const publicBucket = admin.storage.from(PHOTO_PUBLIC_BUCKET);
+    const staging = admin.storage.from(PHOTO_STAGING_BUCKET);
+    const existing = await publicBucket.info(path);
+    if (!existing.data) {
+      const { data: info } = await staging.info(path);
+      if (!info) return { ok: false, error: "Foto belum tersedia. Coba unggah lagi." };
+      if ((info.size !== undefined && info.size !== size) ||
+        (info.contentType && info.contentType !== contentType)) {
+        await staging.remove([path]);
+        return { ok: false, error: invalidPhoto };
+      }
+      const { data: file, error: downloadError } = await staging.download(path);
+      if (downloadError) throw downloadError;
+      if (file.size !== size || !(await hasPhotoSignature(file, contentType))) {
+        await staging.remove([path]);
+        return { ok: false, error: invalidPhoto };
+      }
+      const { error: moveError } = await staging.move(path, path, { destinationBucket: PHOTO_PUBLIC_BUCKET });
+      if (moveError && !(await publicBucket.info(path)).data) throw moveError;
+    }
+
+    const { error } = await admin.rpc("attach_business_photo", {
+      p_business_id: businessId, p_owner_id: user.id, p_kind: kind, p_url: publicBucket.getPublicUrl(path).data.publicUrl,
+    });
+    if (error?.message === "Gallery is full") {
+      await publicBucket.remove([path]);
+      return { ok: false, error: fullGallery };
+    }
+    if (error) throw error;
     revalidatePath("/seller/dashboard");
+    revalidateTag("catalog", "max");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Foto gagal diunggah." }; }
 }

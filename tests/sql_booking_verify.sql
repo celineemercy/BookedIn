@@ -41,7 +41,8 @@ do $$ begin
       'Customer Test'
     );
     raise exception 'Launch gate failed open';
-  exception when sqlstate 'P0001' then null;
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'Booking is not open' then raise; end if;
   end;
 end $$;
 

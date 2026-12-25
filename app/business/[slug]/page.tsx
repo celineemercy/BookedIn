@@ -15,7 +15,7 @@ export default async function BusinessDetail({ params }: { params: Promise<{ slu
   if (!business) return <main className="container-page min-h-[60vh] py-20"><h1 className="text-3xl font-extrabold">Tempat belum tersedia</h1><p className="mt-3 text-muted">Tempat ini mungkin masih ditinjau atau belum dipublikasikan.</p><Link href="/explore" className="btn-outline mt-6">Kembali ke katalog</Link></main>;
   const client = await createSupabaseServerClient();
   const [reviewsResult, favoriteResult] = await Promise.all([
-    client?.from("reviews").select("id, rating, body, created_at, customer_id").eq("business_id", business.id).eq("visible", true).order("created_at", { ascending: false }).limit(12),
+    client?.from("reviews").select("id, rating, body, created_at").eq("business_id", business.id).eq("visible", true).order("created_at", { ascending: false }).limit(12),
     user && client ? client.from("favorites").select("business_id").eq("customer_id", user.id).eq("business_id", business.id).maybeSingle() : null,
   ]);
   const reviews = reviewsResult?.data || [];

@@ -18,6 +18,12 @@ export async function requestBooking(input: { businessId: string; serviceId: str
       p_business_id: input.businessId, p_service_id: input.serviceId, p_starts_at: input.startsAt,
       p_customer_name: input.customerName, p_customer_phone: input.customerPhone || null,
     });
+    if (error?.message === "Pending booking limit reached") {
+      return { ok: false, error: "Kamu sudah memiliki tiga permintaan yang menunggu. Selesaikan atau batalkan salah satunya sebelum membuat permintaan baru." };
+    }
+    if (error?.message === "Daily booking request limit reached") {
+      return { ok: false, error: "Batas sepuluh permintaan dalam 24 jam tercapai. Silakan coba lagi nanti." };
+    }
     if (error) return { ok: false, error: error.code === "23P01" ? "Jadwal baru saja terisi. Pilih waktu lain." : error.message.includes("Booking is not open") ? "Booking belum dibuka. Silakan coba lagi nanti." : error.message.includes("Demo booking is limited") ? "Booking demo hanya untuk akun pembeli yang ditunjuk." : error.message };
     revalidatePath("/account");
     revalidatePath("/seller/dashboard");

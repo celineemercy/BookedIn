@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { ArrowRight, Check, ImagePlus, MapPin } from "lucide-react";
-import { saveBusinessBasics, saveService, saveWeeklyHours, submitBusinessForReview, uploadBusinessPhoto } from "@/app/actions/business";
+import { saveBusinessBasics, saveService, saveWeeklyHours, submitBusinessForReview } from "@/app/actions/business";
+import { uploadBusinessPhoto } from "@/lib/upload-business-photo";
 import { CATEGORIES, JAKARTA_AREAS, type Category } from "@/lib/live-types";
 import { rupiah } from "@/lib/data";
 import { trackProductEvent } from "@/lib/analytics";
@@ -51,7 +52,7 @@ export default function SellerStartView() {
   const finish = (event: React.FormEvent) => { event.preventDefault(); setError(""); startTransition(async () => {
     const savedHours = await saveWeeklyHours(businessId, hours);
     if (!savedHours.ok) { setError(savedHours.error); return; }
-    if (photo) { const data = new FormData(); data.set("photo", photo); const uploaded = await uploadBusinessPhoto(businessId, data); if (!uploaded.ok) { setError(uploaded.error); return; } }
+    if (photo) { const uploaded = await uploadBusinessPhoto(businessId, photo); if (!uploaded.ok) { setError(uploaded.error); return; } }
     const result = await submitBusinessForReview(businessId);
     if (result.ok) { trackProductEvent("seller_submitted"); router.push(`/seller/dashboard?shop=${businessId}`); } else setError(result.error);
   }); };
