@@ -19,6 +19,8 @@ export default async function LoginPage({
     name: "Masukkan nama lengkap minimal 2 karakter.",
     password_short: "Kata sandi minimal 8 karakter.",
     password_mismatch: "Konfirmasi kata sandi tidak cocok.",
+    password_leaked: "Kata sandi ini pernah muncul dalam kebocoran data. Gunakan kata sandi lain.",
+    password_check_unavailable: "Pemeriksaan kata sandi sedang tidak tersedia. Coba lagi sebentar.",
     credentials: "Email atau kata sandi salah. Periksa kembali datamu.",
     unconfirmed: "Email belum dikonfirmasi. Cek kotak masukmu lalu coba masuk lagi.",
     exists: "Email ini sudah terdaftar. Silakan masuk atau atur ulang kata sandi.",

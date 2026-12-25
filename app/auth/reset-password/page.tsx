@@ -17,6 +17,8 @@ export default async function ResetPasswordPage({
   const messages: Record<string, string> = {
     password_short: "Kata sandi baru minimal 8 karakter.",
     password_mismatch: "Konfirmasi kata sandi tidak cocok.",
+    password_leaked: "Kata sandi ini pernah muncul dalam kebocoran data. Gunakan kata sandi lain.",
+    password_check_unavailable: "Pemeriksaan kata sandi sedang tidak tersedia. Coba lagi sebentar.",
     setup: "Layanan akun belum tersedia.",
     update_failed: "Kata sandi gagal diperbarui. Coba lagi.",
   };

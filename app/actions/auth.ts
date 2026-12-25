@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { defaultHomeForRole, normalizeRole } from "@/lib/roles";
+import { screenNewPassword } from "@/lib/password-screening";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -58,6 +59,9 @@ export async function signUpWithPassword(formData: FormData) {
 
   const client = await createSupabaseServerClient();
   if (!client) redirect(`/login?mode=register&error=setup${nextQuery}`);
+
+  const screeningError = await screenNewPassword(password);
+  if (screeningError) redirect(`/login?mode=register&error=${screeningError}${nextQuery}`);
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const callbackNext = requestedNext || "/account";
@@ -118,6 +122,9 @@ export async function updatePassword(formData: FormData) {
 
   const { data: { user } } = await client.auth.getUser();
   if (!user) redirect("/login?mode=login&error=callback");
+
+  const screeningError = await screenNewPassword(password);
+  if (screeningError) redirect(`/auth/reset-password?error=${screeningError}`);
 
   const { error } = await client.auth.updateUser({ password });
   if (error) redirect("/auth/reset-password?error=update_failed");

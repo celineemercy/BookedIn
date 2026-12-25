@@ -106,6 +106,7 @@ export default function AccountView({ email, profile, bookings, favorites, revie
             <div><label htmlFor="profile-phone" className="label">Telepon (opsional)</label><input id="profile-phone" value={phone} onChange={event => setPhone(event.target.value)} className="field" inputMode="tel" /></div>
             <button disabled={pending} className="btn-primary" type="submit">{pending ? "Menyimpan..." : "Simpan profil"}</button>
           </form>
+          <Link href="/auth/reset-password" className="btn-outline mt-4 text-sm">Ubah kata sandi</Link>
         </section>
       )}
     </main>
