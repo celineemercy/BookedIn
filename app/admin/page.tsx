@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser, getCurrentUserRole } from "@/lib/live-data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAdmin } from "@/lib/permissions";
 import type { LiveBooking, LiveBusiness, LiveService } from "@/lib/live-types";
 import { canAccessAdmin } from "@/lib/roles";
 import AdminView from "./view";
@@ -22,9 +23,10 @@ export default async function AdminPage() {
     );
   }
   const client = await createSupabaseServerClient();
+  const { admin } = await requireAdmin();
   const [allBusinesses, reviews, bookings] = await Promise.all([
     client!.from("businesses").select("*, services(*)").order("created_at", { ascending: false }),
-    client!.from("reviews").select("id, rating, body, report_reason, businesses(name)").not("reported_at", "is", null).order("reported_at"),
+    admin.from("reviews").select("id, rating, body, report_reason, businesses(name)").not("reported_at", "is", null).order("reported_at"),
     client!.from("bookings").select("*, businesses(name, slug, address, contact_phone)").order("starts_at", { ascending: false }).limit(200),
   ]);
   return (

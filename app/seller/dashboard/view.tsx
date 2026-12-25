@@ -7,7 +7,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { ArrowRight, CalendarDays, Check, ImagePlus, MapPin } from "lucide-react";
 import { changeBookingStatus } from "@/app/actions/booking";
-import { saveBusinessBasics, saveService, saveWeeklyHours, setDateClosure, submitBusinessForReview, uploadBusinessPhoto } from "@/app/actions/business";
+import { saveBusinessBasics, saveService, saveWeeklyHours, setDateClosure, submitBusinessForReview } from "@/app/actions/business";
+import { uploadBusinessPhoto } from "@/lib/upload-business-photo";
 import { CATEGORIES, JAKARTA_AREAS, type Category, type LiveBooking, type LiveBusiness, type LiveService } from "@/lib/live-types";
 import { formatJakartaDateTime, type DateBlock, type WeeklyHour } from "@/lib/scheduling";
 import { rupiah } from "@/lib/data";
@@ -293,9 +294,7 @@ function ProfileEditor({ business, onNotify }: { business: LiveBusiness; onNotif
               onClick={() => {
                 if (!photo) return;
                 startTransition(async () => {
-                  const data = new FormData();
-                  data.set("photo", photo);
-                  const result = await uploadBusinessPhoto(business.id, data);
+                  const result = await uploadBusinessPhoto(business.id, photo);
                   onNotify(result.ok ? "Foto utama dikirim untuk ditinjau." : result.error, result.ok ? "success" : "error");
                   if (result.ok) { setPhoto(null); router.refresh(); }
                 });
@@ -334,9 +333,7 @@ function GalleryEditor({ business, onNotify }: { business: LiveBusiness; onNotif
         onClick={() => {
           if (!photo) return;
           startTransition(async () => {
-            const data = new FormData();
-            data.set("photo", photo);
-            const result = await uploadBusinessPhoto(business.id, data, "gallery");
+            const result = await uploadBusinessPhoto(business.id, photo, "gallery");
             onNotify(result.ok ? "Foto galeri dikirim untuk ditinjau." : result.error, result.ok ? "success" : "error");
             if (result.ok) { setPhoto(null); router.refresh(); }
           });

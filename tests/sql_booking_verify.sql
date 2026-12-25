@@ -6,6 +6,10 @@ insert into auth.users(id, email) values
   ('22222222-2222-4222-8222-222222222222', 'seller@example.com'),
   ('33333333-3333-4333-8333-333333333333', 'second-seller@example.com');
 
+-- Fixtures must reflect the explicit RBAC migration.
+update public.profiles set role = 'seller'
+where id in ('22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333');
+
 insert into public.businesses(id, owner_id, slug, name, category, area, address, description, lat, lng, status)
 values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '22222222-2222-4222-8222-222222222222', 'live-shop', 'Live Shop', 'Salon', 'Jakarta Selatan', 'Test Street 1', 'A real test shop', -6.2, 106.8, 'published'),
@@ -41,7 +45,8 @@ do $$ begin
       'Customer Test'
     );
     raise exception 'Launch gate failed open';
-  exception when sqlstate 'P0001' then null;
+  exception when sqlstate 'P0001' then
+    if sqlerrm <> 'Booking is not open' then raise; end if;
   end;
 end $$;
 
