@@ -17,3 +17,6 @@ create table storage.buckets (
   file_size_limit bigint, allowed_mime_types text[]
 );
 create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text);
+create or replace function auth.jwt() returns jsonb language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb)
+$$;

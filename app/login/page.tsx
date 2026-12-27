@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CalendarClock, CheckCircle2, KeyRound, Lock, MapPin, ShieldCheck, Store, UserPlus } from "lucide-react";
 import { requestPasswordReset, signInWithPassword, signUpWithPassword } from "@/app/actions/auth";
+import { safeRedirectPath } from "@/lib/redirect";
 
 type Mode = "login" | "register" | "forgot";
 
@@ -11,7 +12,7 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const mode: Mode = params.mode === "register" ? "register" : params.mode === "forgot" ? "forgot" : "login";
-  const next = params.next && params.next.startsWith("/") && !params.next.startsWith("//") ? params.next : "";
+  const next = safeRedirectPath(params.next, "");
   const nextQuery = next ? `&next=${encodeURIComponent(next)}` : "";
 
   const messages: Record<string, string> = {

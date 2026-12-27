@@ -9,6 +9,14 @@ The BookedIn production database already has these migrations. When setting up a
 
 Apply the analytics rate-limit migration before deploying the analytics route. Each minute the database accepts up to 30 events per source and 600 events in total. On Vercel the source uses a keyed hash of the platform-provided IP address. Other deployments fall back to the anonymous session ID. Recent counters are stored separately from analytics events and older counters are pruned when traffic resumes.
 
+## Production operator handoff
+
+1. A maintainer creates a dedicated account with the operator's verified email. Keep its buyer role while the operator signs in and enrolls and verifies their own authenticator at `/auth/mfa`.
+2. Confirm the account ID and a verified TOTP factor in Supabase. Promote that account to `admin` through trusted database administration. Have the operator start a fresh session, verify TOTP, and confirm access to the admin dashboard and a controlled moderation action.
+3. Set `platform_settings.admin_mfa_required` to true. Check that an admin session without TOTP is sent to verification, and repeat the authorized operator check. Then demote the preview admin to buyer and revoke its sessions using trusted Auth administration. Keep separately verified access to the Supabase project so the maintainer can recover an operator account.
+
+Preview seed scripts require `BOOKEDIN_ALLOW_PREVIEW_SEED=true` and `BOOKEDIN_PREVIEW_PROJECT_REF` matching the Supabase URL. Use the Preview project's own keys.
+
 ## Database regression checks
 
 Use a fresh disposable PostgreSQL database. Apply `tests/sql_bootstrap.sql`, then apply the migrations in filename order, skipping `202610170009_background_extensions.sql` when running outside Supabase. Run `tests/sql_booking_verify.sql`, `node tests/concurrent-booking.mjs`, then the schedule, review privacy, booking limits, and photo and email SQL verification scripts in `tests/`. The concurrent test expects the disposable database on `127.0.0.1:55432` as `postgres`.

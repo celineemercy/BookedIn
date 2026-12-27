@@ -1,0 +1,67 @@
+name: BookedIn checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm exec -- next typegen && npm exec -- tsc --noEmit
+      - run: npm run build
+      - run: npx playwright-core install --with-deps chromium
+      - name: Browser smoke checks
+        run: |
+          npm run start -- -H 127.0.0.1 -p 4318 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:4318/api/health
+          export SITE_URL=http://127.0.0.1:4318
+          export BROWSER_EXECUTABLE="$(node --input-type=module -e 'import {chromium} from "playwright-core"; console.log(chromium.executablePath())')"
+          npm run test:ui
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 55432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          psql -v ON_ERROR_STOP=1 -f tests/sql_bootstrap.sql
+          for migration in supabase/migrations/*.sql; do
+            case "$migration" in *background_extensions*) continue;; esac
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+          psql -v ON_ERROR_STOP=1 -f tests/sql_booking_verify.sql
+          node tests/concurrent-booking.mjs
+          for fixture in tests/sql_*_verify.sql; do
+            case "$fixture" in */sql_booking_verify.sql) continue;; esac
+            psql -v ON_ERROR_STOP=1 -f "$fixture"
+          done
