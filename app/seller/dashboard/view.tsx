@@ -14,6 +14,7 @@ import { formatJakartaDateTime, type DateBlock, type WeeklyHour } from "@/lib/sc
 import { rupiah } from "@/lib/data";
 import { trackProductEvent } from "@/lib/analytics";
 import { Toast, type ToastState } from "@/components/Toast";
+import { isManagedBusinessPhoto } from "@/lib/business-photo";
 
 const MapPinPicker = dynamic(() => import("@/components/MapPinPicker").then(module => module.MapPinPicker), { ssr: false });
 const days = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
@@ -281,7 +282,7 @@ function ProfileEditor({ business, onNotify }: { business: LiveBusiness; onNotif
               // eslint-disable-next-line @next/next/no-img-element
               <img src={previewUrl} alt="Preview foto baru" className="h-full w-full object-cover" />
             ) : business.cover_url ? (
-              <Image src={business.cover_url} alt={`Foto ${business.name}`} fill sizes="176px" className="object-cover" />
+              <Image src={business.cover_url} unoptimized={isManagedBusinessPhoto(business.cover_url)} alt={`Foto ${business.name}`} fill sizes="176px" className="object-cover" />
             ) : (
               <div className="flex h-full items-center justify-center text-xs text-muted">Belum ada foto</div>
             )}
@@ -321,7 +322,7 @@ function GalleryEditor({ business, onNotify }: { business: LiveBusiness; onNotif
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {business.gallery_urls.map((url, index) => (
           <div key={url} className="relative aspect-[4/3] overflow-hidden rounded-xl bg-[#FFF0E8]">
-            <Image src={url} alt={`Foto galeri ${index + 1} ${business.name}`} fill sizes="(max-width: 640px) 45vw, 220px" className="object-cover" />
+            <Image src={url} unoptimized={isManagedBusinessPhoto(url)} alt={`Foto galeri ${index + 1} ${business.name}`} fill sizes="(max-width: 640px) 45vw, 220px" className="object-cover" />
           </div>
         ))}
       </div>

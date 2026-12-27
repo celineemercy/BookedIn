@@ -31,6 +31,7 @@ export function ReportReviewButton({ reviewId, signedIn }: { reviewId: string; s
         value={reason}
         onChange={(e) => { setReason(e.target.value); setError(""); }}
         placeholder="Alasan laporan (min. 5 karakter)..."
+        maxLength={500}
         className="field !min-h-9 bg-white text-xs"
       />
       {error && <p role="alert" className="text-xs font-semibold text-[#963C25]">{error}</p>}

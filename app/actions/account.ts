@@ -4,6 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { requireAdmin, requireIdentity } from "@/lib/permissions";
 import type { ActionResponse } from "./booking";
 import { canReviewBooking } from "@/lib/booking-policy";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function updateProfile(input: { displayName: string; phone?: string }): Promise<ActionResponse> {
   try {
@@ -48,9 +49,12 @@ export async function submitReview(input: { bookingId: string; rating: number; b
 
 export async function reportReview(reviewId: string, reason: string): Promise<ActionResponse> {
   try {
-    const { admin } = await requireIdentity();
-    if (reason.trim().length < 5) return { ok: false, error: "Jelaskan alasan laporan." };
-    const { error } = await admin.from("reviews").update({ reported_at: new Date().toISOString(), report_reason: reason.trim() }).eq("id", reviewId).eq("visible", true);
+    const client = await createSupabaseServerClient();
+    const cleaned = typeof reason === "string" ? reason.trim() : "";
+    if (cleaned.length < 5 || cleaned.length > 500) return { ok: false, error: "Jelaskan alasan laporan dalam 5 sampai 500 karakter." };
+    if (!client) return { ok: false, error: "Laporan belum tersedia." };
+    const { error } = await client.rpc("file_review_report", { p_review_id: reviewId, p_reason: cleaned });
+    if (error?.code === "54000") return { ok: false, error: "Batas laporan harian tercapai." };
     if (error) throw error;
     revalidatePath("/admin");
     return { ok: true };
@@ -59,8 +63,10 @@ export async function reportReview(reviewId: string, reason: string): Promise<Ac
 
 export async function moderateReview(reviewId: string, hide: boolean): Promise<ActionResponse> {
   try {
-    const { admin } = await requireAdmin();
-    const { error } = await admin.from("reviews").update({ visible: !hide, reported_at: null, report_reason: null }).eq("id", reviewId);
+    await requireAdmin();
+    const client = await createSupabaseServerClient();
+    if (!client || typeof hide !== "boolean") return { ok: false, error: "Tindakan moderasi tidak valid." };
+    const { error } = await client.rpc("resolve_review_reports", { p_review_id: reviewId, p_hide: hide });
     if (error) throw error;
     revalidatePath("/admin"); revalidatePath("/explore"); revalidateTag("catalog", "max");
     return { ok: true };

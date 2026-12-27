@@ -11,8 +11,16 @@ import type { LiveBooking, LiveBusiness, LiveService } from "@/lib/live-types";
 import { rupiah } from "@/lib/data";
 import { formatJakartaDateTime } from "@/lib/scheduling";
 import { Toast, type ToastState } from "@/components/Toast";
+import { isManagedBusinessPhoto } from "@/lib/business-photo";
 
 type AdminBusiness = LiveBusiness & { services: LiveService[] };
+export type ReportedReview = {
+  id: string;
+  rating: number;
+  body: string;
+  businesses: { name: string } | null;
+  reports: { id: string; reason: string }[];
+};
 
 const businessStatusLabel: Record<string, { label: string; cls: string }> = {
   published: { label: "Tayang", cls: "bg-[#E6F6ED] text-[#17643A]" },
@@ -47,7 +55,7 @@ export default function AdminView({
   bookings,
 }: {
   businesses: AdminBusiness[];
-  reviews: { id: string; rating: number; body: string; report_reason: string | null; businesses: { name: string } | null }[];
+  reviews: ReportedReview[];
   bookings: LiveBooking[];
 }) {
   const router = useRouter();
@@ -176,7 +184,7 @@ export default function AdminView({
                       className="group relative block h-48 w-full overflow-hidden bg-[#FFF0E8] text-left"
                     >
                       {item.cover_url ? (
-                        <Image src={item.cover_url} alt={`Foto ${item.name}`} fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover transition duration-300 group-hover:scale-105" />
+                        <Image src={item.cover_url} unoptimized={isManagedBusinessPhoto(item.cover_url)} alt={`Foto ${item.name}`} fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover transition duration-300 group-hover:scale-105" />
                       ) : (
                         <div className="flex h-full items-center justify-center text-sm text-muted">Belum ada foto utama</div>
                       )}
@@ -268,7 +276,7 @@ export default function AdminView({
                   <article key={item.id} className="card overflow-hidden">
                     <div className="relative h-36 bg-[#FFF0E8]">
                       {item.cover_url ? (
-                        <Image src={item.cover_url} alt={item.name} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover" />
+                        <Image src={item.cover_url} unoptimized={isManagedBusinessPhoto(item.cover_url)} alt={item.name} fill sizes="(max-width: 768px) 100vw, 33vw" className="object-cover" />
                       ) : (
                         <div className="flex h-full items-center justify-center text-xs text-muted">Tanpa foto</div>
                       )}
@@ -370,7 +378,9 @@ export default function AdminView({
                   <div>
                     <strong>{item.businesses?.name} · {item.rating}/5</strong>
                     <p className="mt-2 text-sm">{item.body || "Tanpa komentar"}</p>
-                    <p className="mt-2 text-xs text-accentText">Laporan: {item.report_reason}</p>
+                    <ul className="mt-2 space-y-1 text-xs text-accentText">
+                      {item.reports.map(report => <li key={report.id}>{report.reason}</li>)}
+                    </ul>
                   </div>
                   <div className="flex gap-2">
                     <button
@@ -429,7 +439,7 @@ export default function AdminView({
 
             {previewItem.cover_url && (
               <div className="relative mt-5 h-60 overflow-hidden rounded-2xl bg-[#FFF0E8] md:h-72">
-                <Image src={previewItem.cover_url} alt={`Foto utama ${previewItem.name}`} fill sizes="(max-width: 768px) 100vw, 720px" className="object-cover" />
+                <Image src={previewItem.cover_url} unoptimized={isManagedBusinessPhoto(previewItem.cover_url)} alt={`Foto utama ${previewItem.name}`} fill sizes="(max-width: 768px) 100vw, 720px" className="object-cover" />
               </div>
             )}
 
@@ -437,7 +447,7 @@ export default function AdminView({
               <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-5">
                 {previewItem.gallery_urls.map((url, idx) => (
                   <a key={url} href={url} target="_blank" rel="noreferrer" className="relative aspect-[4/3] overflow-hidden rounded-xl border border-[#E8D8CF] bg-[#FFF0E8]">
-                    <Image src={url} alt={`Galeri ${idx + 1}`} fill sizes="140px" className="object-cover" />
+                    <Image src={url} unoptimized={isManagedBusinessPhoto(url)} alt={`Galeri ${idx + 1}`} fill sizes="140px" className="object-cover" />
                   </a>
                 ))}
               </div>

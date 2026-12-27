@@ -4,7 +4,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { CATEGORIES } from "@/lib/live-types";
 import { requireAdmin, requireBusinessOwner, requireSeller } from "@/lib/permissions";
-import { hasPhotoSignature, isBusinessPhoto, PHOTO_PUBLIC_BUCKET, PHOTO_STAGING_BUCKET, photoExtensions } from "@/lib/business-photo";
+import { BUSINESS_PHOTO_PATH, hasPhotoSignature, isBusinessPhoto, PHOTO_STAGING_BUCKET, photoExtensions } from "@/lib/business-photo";
 import type { ActionResponse } from "./booking";
 
 const basicsSchema = z.object({
@@ -112,7 +112,9 @@ export async function setDateClosure(businessId: string, date: string, closed: b
 }
 
 const photoUploadSchema = z.object({
-  businessId: z.uuid(), uploadId: z.uuid(), kind: z.enum(["cover", "gallery"]),
+  businessId: z.uuid().transform(id => id.toLowerCase()),
+  uploadId: z.uuid().transform(id => id.toLowerCase()),
+  kind: z.enum(["cover", "gallery"]),
   contentType: z.string(), size: z.number(),
 });
 type PhotoUpload = z.infer<typeof photoUploadSchema>;
@@ -130,14 +132,18 @@ export async function beginBusinessPhotoUpload(input: PhotoUpload): Promise<
   try {
     const { admin, business } = await requireBusinessOwner(businessId);
     const path = `${businessId}/${kind}-${uploadId}.${photoExtensions[contentType]}`;
-    const publicBucket = admin.storage.from(PHOTO_PUBLIC_BUCKET);
-    const url = publicBucket.getPublicUrl(path).data.publicUrl;
+    const url = BUSINESS_PHOTO_PATH + uploadId;
     if (kind === "gallery" && business.gallery_urls.length >= 5 && !business.gallery_urls.includes(url)) {
       return { ok: false, error: fullGallery };
     }
     const staging = admin.storage.from(PHOTO_STAGING_BUCKET);
-    const [uploaded, published] = await Promise.all([staging.info(path), publicBucket.info(path)]);
-    if (uploaded.data || published.data) return { ok: true, path };
+    const abandoned = await admin.rpc("find_abandoned_business_photos");
+    if (!abandoned.error && abandoned.data?.length) {
+      const { error } = await staging.remove(abandoned.data.map((item: { object_path: string }) => item.object_path));
+      if (error) console.warn("Could not remove abandoned business photos.");
+    }
+    const uploaded = await staging.info(path);
+    if (uploaded.data) return { ok: true, path };
     const { data, error } = await staging.createSignedUploadUrl(path, { upsert: false });
     if (error) throw error;
     return { ok: true, path, token: data.token };
@@ -155,9 +161,9 @@ export async function finishBusinessPhotoUpload(input: PhotoUpload): Promise<Act
   try {
     const { admin, user } = await requireBusinessOwner(businessId);
     const path = `${businessId}/${kind}-${uploadId}.${photoExtensions[contentType]}`;
-    const publicBucket = admin.storage.from(PHOTO_PUBLIC_BUCKET);
     const staging = admin.storage.from(PHOTO_STAGING_BUCKET);
-    const existing = await publicBucket.info(path);
+    const existing = await admin.from("business_photos").select("id").eq("id", uploadId).eq("business_id", businessId).eq("object_path", path).maybeSingle();
+    if (existing.error) throw existing.error;
     if (!existing.data) {
       const { data: info } = await staging.info(path);
       if (!info) return { ok: false, error: "Foto belum tersedia. Coba unggah lagi." };
@@ -172,17 +178,15 @@ export async function finishBusinessPhotoUpload(input: PhotoUpload): Promise<Act
         await staging.remove([path]);
         return { ok: false, error: invalidPhoto };
       }
-      const { error: moveError } = await staging.move(path, path, { destinationBucket: PHOTO_PUBLIC_BUCKET });
-      if (moveError && !(await publicBucket.info(path)).data) throw moveError;
     }
 
-    const { error } = await admin.rpc("attach_business_photo", {
-      p_business_id: businessId, p_owner_id: user.id, p_kind: kind, p_url: publicBucket.getPublicUrl(path).data.publicUrl,
+    const { error } = await admin.rpc("attach_private_business_photo", {
+      p_business_id: businessId, p_owner_id: user.id, p_photo_id: uploadId, p_kind: kind, p_path: path,
     });
     if (error?.message === "Gallery is full") {
-      await publicBucket.remove([path]);
       return { ok: false, error: fullGallery };
     }
+    if (error?.message === "Photo upload expired") return { ok: false, error: "Unggahan kedaluwarsa. Pilih foto lagi." };
     if (error) throw error;
     revalidatePath("/seller/dashboard");
     revalidateTag("catalog", "max");
