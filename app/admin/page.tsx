@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser, getCurrentUserRole } from "@/lib/live-data";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireAdmin } from "@/lib/permissions";
+import { hasAdminAccess, requireAdmin } from "@/lib/permissions";
 import type { LiveBooking, LiveBusiness, LiveService } from "@/lib/live-types";
 import { canAccessAdmin } from "@/lib/roles";
 import AdminView from "./view";
@@ -22,6 +22,7 @@ export default async function AdminPage() {
       </main>
     );
   }
+  if (!(await hasAdminAccess())) redirect("/auth/mfa");
   const client = await createSupabaseServerClient();
   const { admin } = await requireAdmin();
   const [allBusinesses, reviews, bookings] = await Promise.all([
