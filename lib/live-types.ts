@@ -9,6 +9,11 @@ export type LiveBusiness = {
   gallery_urls: string[]; status: BusinessStatus; is_demo: boolean; rejection_reason: string | null;
   services?: LiveService[]; next_available?: string | null; available_days?: string[]; rating?: number | null; review_count?: number;
 };
+export type CatalogBusiness = Pick<LiveBusiness,
+  "id" | "slug" | "name" | "category" | "area" | "lat" | "lng" | "cover_url" | "is_demo" |
+  "services" | "next_available" | "available_days" | "rating" | "review_count"
+> & { availability_unavailable?: boolean; ratings_unavailable?: boolean };
+export type PublicBusiness = CatalogBusiness & Pick<LiveBusiness, "address" | "contact_phone" | "description" | "gallery_urls">;
 export type LiveBooking = {
   id: string; business_id: string; service_id: string; customer_id: string;
   customer_name: string; customer_email: string; customer_phone: string | null;

@@ -3,61 +3,83 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
-import { useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { LocateFixed, MapPin, RotateCcw, Search, SlidersHorizontal, X } from "lucide-react";
 import { LiveBusinessCard } from "@/components/LiveBusinessCard";
-import { CATEGORIES, JAKARTA_AREAS, type LiveBusiness } from "@/lib/live-types";
+import { CATEGORIES, JAKARTA_AREAS, type CatalogBusiness } from "@/lib/live-types";
 import { distanceKm } from "@/lib/data";
-import { addJakartaDays, jakartaDate } from "@/lib/scheduling";
 import { trackProductEvent } from "@/lib/analytics";
+import { CATALOG_PAGE_SIZE, catalogSearchParams, type CatalogFilters } from "@/lib/catalog-query";
 
 const MapPinPicker = dynamic(() => import("@/components/MapPinPicker").then(module => module.MapPinPicker), { ssr: false });
 
-export default function ExploreView({ businesses, favorites, signedIn }: { businesses: LiveBusiness[]; favorites: string[]; signedIn: boolean }) {
-  const params = useSearchParams();
-  const [search, setSearch] = useState(params.get("q") || "");
-  const [category, setCategory] = useState(params.get("category") || "");
-  const [area, setArea] = useState(params.get("area") || "");
-  const [maxPrice, setMaxPrice] = useState(Number(params.get("price") || 0));
-  const [day, setDay] = useState(params.get("day") || "");
+type CatalogPage = {
+  items: CatalogBusiness[]; total: number; page: number; pages: number;
+  unavailable: boolean; incompleteAvailability: boolean; emptyCatalog: boolean;
+};
+
+export default function ExploreView({ catalog, filters, favorites, signedIn }: {
+  catalog: CatalogPage; filters: CatalogFilters; favorites: string[]; signedIn: boolean;
+}) {
+  const router = useRouter();
+  const [search, setSearch] = useState(filters.q);
+  const [category, setCategory] = useState(filters.category);
+  const [area, setArea] = useState(filters.area);
+  const [maxPrice, setMaxPrice] = useState(filters.price);
+  const [day, setDay] = useState(filters.day);
   const [gps, setGps] = useState<{ lat: number; lng: number } | null>(null);
   const [locationSource, setLocationSource] = useState<"gps" | "pin" | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [mapPoint, setMapPoint] = useState({ lat: -6.2088, lng: 106.8456 });
   const [locationError, setLocationError] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [locationCatalog, setLocationCatalog] = useState<{ key: string; items: CatalogBusiness[] | null }>();
+  const currentKey = catalogSearchParams({ ...filters, page: 1 }).toString();
+  const requestedKey = catalogSearchParams({ q: search.trim(), category, area, price: maxPrice, day, page: 1 }).toString();
+  const deviceLocation = !!gps;
 
-  // Sync URL cleanly without triggering full Next.js server navigation
   useEffect(() => {
-    const next = new URLSearchParams();
-    if (search.trim()) next.set("q", search.trim());
-    if (category) next.set("category", category);
-    if (area) next.set("area", area);
-    if (maxPrice) next.set("price", String(maxPrice));
-    if (day) next.set("day", day);
-    const qs = next.toString();
-    const target = `/explore${qs ? `?${qs}` : ""}`;
-    if (typeof window !== "undefined" && window.location.pathname + window.location.search !== target) {
-      window.history.replaceState(null, "", target);
-    }
-  }, [search, category, area, maxPrice, day]);
+    if (currentKey === requestedKey) return;
+    const timer = window.setTimeout(() => router.replace(`/explore${requestedKey ? `?${requestedKey}` : ""}`), 250);
+    return () => window.clearTimeout(timer);
+  }, [currentKey, requestedKey, router]);
 
-  const query = search.trim().toLowerCase();
-  const today = jakartaDate();
-  const date = day === "today" ? today : day === "tomorrow" ? addJakartaDays(today, 1) : "";
+  useEffect(() => {
+    if (!deviceLocation || catalog.unavailable) return;
+    const controller = new AbortController();
+    async function loadLocationCards() {
+      const items: CatalogBusiness[] = [];
+      let pages = 1;
+      for (let page = 1; page <= pages; page++) {
+        const query = new URLSearchParams(currentKey);
+        query.set("page", String(page));
+        const response = await fetch(`/api/catalog?${query}`, { signal: controller.signal });
+        if (!response.ok) throw new Error("Catalog unavailable");
+        const data = await response.json() as CatalogPage;
+        pages = data.pages;
+        items.push(...data.items);
+      }
+      if (!controller.signal.aborted) setLocationCatalog({
+        key: currentKey, items: [...new Map(items.map(item => [item.id, item])).values()],
+      });
+    }
+    void loadLocationCards().catch(() => {
+      if (!controller.signal.aborted) setLocationCatalog({ key: currentKey, items: null });
+    });
+    return () => controller.abort();
+  }, [deviceLocation, currentKey, catalog.unavailable]);
+
   const areaPoint = JAKARTA_AREAS.find(item => item.name === area);
   const origin = gps || areaPoint;
 
-  const results = useMemo(() => businesses.filter(business => {
-    const services = business.services?.filter(item => item.active) || [];
-    const searchable = `${business.name} ${business.category} ${business.area} ${services.map(item => item.name).join(" ")}`.toLowerCase();
-    const minPrice = services.length ? Math.min(...services.map(item => item.price_idr)) : Infinity;
-    return (!category || business.category === category) && (!query || searchable.includes(query)) && (!maxPrice || minPrice <= maxPrice) && (!date || business.available_days?.includes(date));
-  }).sort((a, b) => origin
-    ? distanceKm(origin.lat, origin.lng, a.lat, a.lng) - distanceKm(origin.lat, origin.lng, b.lat, b.lng)
-    : (a.next_available || "z").localeCompare(b.next_available || "z")), [businesses, category, query, maxPrice, date, origin]);
-
-  const hasActiveFilters = Boolean(query || category || area || maxPrice || day || gps);
+  const locationItems = locationCatalog?.key === currentKey ? locationCatalog.items : undefined;
+  const near = useMemo(() => gps && locationItems ? [...locationItems].sort((a, b) =>
+    distanceKm(gps.lat, gps.lng, a.lat, a.lng) - distanceKm(gps.lat, gps.lng, b.lat, b.lng) || a.id.localeCompare(b.id),
+  ) : null, [gps, locationItems]);
+  const awaitingLocation = deviceLocation && !near && locationItems !== null && !catalog.unavailable;
+  const results = near ? near.slice((catalog.page - 1) * CATALOG_PAGE_SIZE, catalog.page * CATALOG_PAGE_SIZE) : catalog.items;
+  const hasActiveFilters = Boolean(requestedKey || gps);
+  const catalogLink = (page: number) => `/explore?${catalogSearchParams({ ...filters, page })}`;
 
   const resetAll = () => {
     setSearch("");
@@ -98,6 +120,7 @@ export default function ExploreView({ businesses, favorites, signedIn }: { busin
             onChange={event => { setSearch(event.target.value); if (event.target.value.length === 1) trackProductEvent("catalog_searched"); }}
             placeholder="Cari tempat atau layanan..."
             className="w-full py-3 text-sm outline-none"
+            maxLength={100}
           />
           {search && (
             <button type="button" onClick={() => setSearch("")} aria-label="Hapus pencarian" className="rounded-lg p-1 text-muted hover:text-ink">
@@ -211,15 +234,20 @@ export default function ExploreView({ businesses, favorites, signedIn }: { busin
       </div>
 
       <div className="mt-6 flex flex-wrap items-end justify-between gap-2">
-        <p className="font-extrabold">{results.length} tempat ditemukan</p>
+        <p className="font-extrabold">{catalog.unavailable ? "Katalog belum tersedia" : `${catalog.total} tempat ditemukan`}</p>
         <p className="text-xs text-muted">
-          {origin
+          {awaitingLocation ? "Memuat urutan jarak..." : deviceLocation && !near ? "Urutan jarak belum tersedia" : origin
             ? `Diurutkan menurut jarak garis lurus ${locationSource === "gps" ? "dari lokasimu" : locationSource === "pin" ? "dari titik pilihan" : `dari pusat ${area}`}`
             : "Diurutkan menurut jadwal terdekat"}
         </p>
       </div>
 
-      {results.length ? (
+      {catalog.incompleteAvailability && <p role="status" className="mt-3 text-sm">Jadwal beberapa tempat belum dapat diperiksa.</p>}
+      {catalog.unavailable ? (
+        <p role="alert" className="mt-5">Katalog belum dapat dimuat. Coba lagi dalam beberapa saat.</p>
+      ) : awaitingLocation ? (
+        <p role="status" className="mt-5">Memuat tempat di sekitar lokasi pilihan.</p>
+      ) : results.length ? (
         <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {results.map(business => (
             <LiveBusinessCard
@@ -233,19 +261,24 @@ export default function ExploreView({ businesses, favorites, signedIn }: { busin
         </div>
       ) : (
         <div className="mt-5 rounded-[24px] border border-dashed border-[#E7B8A2] bg-white p-8">
-          <h2 className="text-xl font-extrabold">{businesses.length ? "Belum ada tempat yang cocok" : "Tempat terverifikasi segera hadir"}</h2>
+          <h2 className="text-xl font-extrabold">{!catalog.emptyCatalog ? "Belum ada tempat yang cocok" : "Tempat terverifikasi segera hadir"}</h2>
           <p className="mt-2 max-w-lg text-muted">
-            {businesses.length
+            {!catalog.emptyCatalog
               ? "Coba area, harga, atau hari lain. Toko baru hanya muncul setelah diverifikasi oleh BookedIn."
               : "Kami sedang meninjau usaha pertama. Punya usaha kecantikan? Daftarkan usahamu agar dapat ditemukan pelanggan."}
           </p>
-          {businesses.length ? (
+          {!catalog.emptyCatalog ? (
             <button type="button" onClick={resetAll} className="btn-outline mt-5">Reset semua filter</button>
           ) : (
             <Link href="/seller/start" className="btn-outline mt-5">Daftarkan usaha</Link>
           )}
         </div>
       )}
+      {!catalog.unavailable && catalog.pages > 1 && <nav aria-label="Halaman katalog" className="mt-6 flex items-center justify-between gap-3">
+        {catalog.page > 1 ? <Link className="btn-outline" href={catalogLink(catalog.page - 1)}>Sebelumnya</Link> : <span />}
+        <span className="text-sm">Halaman {catalog.page} dari {catalog.pages}</span>
+        {catalog.page < catalog.pages ? <Link className="btn-outline" href={catalogLink(catalog.page + 1)}>Berikutnya</Link> : <span />}
+      </nav>}
     </main>
   );
 }

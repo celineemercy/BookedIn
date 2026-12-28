@@ -27,6 +27,12 @@ Configure `BOOKING_EMAIL_MODE=preview`, the maintainer-controlled `BOOKING_EMAIL
 
 New photos stay in private Storage. The app checks listing status and photo references before issuing a 60-second signed URL. Seller uploads opportunistically remove up to 20 unreferenced private objects older than 24 hours. Existing approved URLs remain valid.
 
+## Catalog and browser verification
+
+Explore returns 24 listings per page after filtering and sorting on the server. Device and map-pin coordinates stay in the browser. An explicit location sort loads matching public cards in batches so the browser can rank the full result set privately.
+
+With 60 identical seeded listings in local production builds, Explore HTML fell from 266,588 to 117,462 bytes and booking availability requests fell from two to one. The browser check verified filtered totals and navigation between pages. The production CSP was tested in Chromium with the map, registration form, and public business detail before enforcement.
+
 ## Database regression checks
 
 Use a fresh disposable PostgreSQL database. Apply `tests/sql_bootstrap.sql`, then apply the migrations in filename order, skipping `202610170009_background_extensions.sql` when running outside Supabase. Run `tests/sql_booking_verify.sql`, `node tests/concurrent-booking.mjs`, then the schedule, review privacy, booking limits, and photo and email SQL verification scripts in `tests/`. The concurrent test expects the disposable database on `127.0.0.1:55432` as `postgres`.

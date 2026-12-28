@@ -7,7 +7,7 @@ import { ArrowRight, CalendarDays, Heart, LogOut, Star } from "lucide-react";
 import { changeBookingStatus } from "@/app/actions/booking";
 import { submitReview, updateProfile } from "@/app/actions/account";
 import { signOut } from "@/app/actions/auth";
-import type { LiveBooking, LiveBusiness } from "@/lib/live-types";
+import type { LiveBooking, CatalogBusiness } from "@/lib/live-types";
 import { formatJakartaDateTime } from "@/lib/scheduling";
 import { LiveBusinessCard } from "@/components/LiveBusinessCard";
 import { rupiah } from "@/lib/data";
@@ -20,7 +20,7 @@ const statusText: Record<string, string> = {
   cancelled_by_customer: "Dibatalkan", cancelled_by_seller: "Dibatalkan tempat", completed: "Selesai",
 };
 
-export default function AccountView({ email, profile, bookings, favorites, reviewedIds, nowMs }: { email: string; profile: { display_name: string; phone: string | null; role: UserRole }; bookings: LiveBooking[]; favorites: LiveBusiness[]; reviewedIds: string[]; nowMs: number }) {
+export default function AccountView({ email, profile, bookings, favorites, reviewedIds, nowMs }: { email: string; profile: { display_name: string; phone: string | null; role: UserRole }; bookings: LiveBooking[]; favorites: CatalogBusiness[]; reviewedIds: string[]; nowMs: number }) {
   const [name, setName] = useState(profile.display_name || "");
   const [phone, setPhone] = useState(profile.phone || "");
   const [toast, setToast] = useState<ToastState>(null);
