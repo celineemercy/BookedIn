@@ -29,7 +29,7 @@ export async function toggleFavorite(businessId: string): Promise<ActionResponse
       ? await admin.from("favorites").delete().eq("customer_id", user.id).eq("business_id", businessId)
       : await admin.from("favorites").insert({ customer_id: user.id, business_id: businessId });
     if (result.error) throw result.error;
-    revalidatePath("/account"); revalidatePath("/explore"); revalidateTag("catalog", "max"); revalidatePath("/");
+    revalidatePath("/account"); revalidatePath("/explore"); revalidatePath("/");
     return { ok: true };
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Favorit gagal diubah." }; }
 }

@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
       headers: [
         { key: "X-Frame-Options", value: "DENY" },
         { key: "X-Content-Type-Options", value: "nosniff" },
-        { key: "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
+        { key: process.env.NODE_ENV === "production" ? "Content-Security-Policy" : "Content-Security-Policy-Report-Only", value: contentSecurityPolicy },
       ],
     }];
   },

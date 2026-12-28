@@ -5,7 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 import { ArrowLeft, ArrowRight, CalendarCheck2, CheckCircle2, Clock3 } from "lucide-react";
 import { requestBooking } from "@/app/actions/booking";
 import { rupiah } from "@/lib/data";
-import type { LiveBusiness } from "@/lib/live-types";
+import type { PublicBusiness } from "@/lib/live-types";
 import { addJakartaDays, findSlots, formatJakartaDateTime, jakartaDate, type BusySlot, type DateBlock, type WeeklyHour } from "@/lib/scheduling";
 import { trackProductEvent } from "@/lib/analytics";
 import { TrackPageEvent } from "@/components/TrackPageEvent";
@@ -14,7 +14,7 @@ type Availability = { hours: WeeklyHour[]; blocks: DateBlock[]; busy: BusySlot[]
 const timeLabel = (value: string) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value));
 const dayLabel = (value: string) => new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${value}T12:00:00+07:00`));
 
-export default function BookingView({ business, availability, initialService, signedIn, profile }: { business: LiveBusiness; availability: Availability; initialService: string; signedIn: boolean; profile: { display_name: string; phone: string | null } | null }) {
+export default function BookingView({ business, availability, initialService, signedIn, profile }: { business: PublicBusiness; availability: Availability; initialService: string; signedIn: boolean; profile: { display_name: string; phone: string | null } | null }) {
   const services = (business.services || []).filter(item => item.active);
   const [serviceId, setServiceId] = useState(services.some(item => item.id === initialService) ? initialService : services[0]?.id || "");
   const [date, setDate] = useState(jakartaDate());

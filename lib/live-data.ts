@@ -3,7 +3,7 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "./supabase/server";
-import type { LiveBusiness, LiveBooking } from "./live-types";
+import type { CatalogBusiness, PublicBusiness, LiveBooking } from "./live-types";
 import { normalizeRole, type UserRole } from "./roles";
 import { addJakartaDays, findSlots, jakartaDate, nextAvailable, type BusySlot, type DateBlock, type WeeklyHour } from "./scheduling";
 
@@ -14,102 +14,134 @@ function createPublicSupabaseClient() {
   return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
 }
 
-async function hydrateBusinesses(businesses: LiveBusiness[]): Promise<LiveBusiness[]> {
-  if (!businesses.length) return [];
-  const client = createPublicSupabaseClient();
-  if (!client) return businesses;
-  const ids = businesses.map(item => item.id);
-  const from = new Date();
-  const to = new Date(from.getTime() + 31 * 24 * 60 * 60_000);
-  const [hoursResult, blocksResult, busyResult, reviewsResult] = await Promise.all([
-    client.from("weekly_hours").select("business_id, day_of_week, opens_at, closes_at").in("business_id", ids),
-    client.from("date_blocks").select("business_id, blocked_date").in("business_id", ids),
-    client.rpc("get_busy_slots", { p_business_ids: ids, p_from: from.toISOString(), p_to: to.toISOString() }),
-    client.from("reviews").select("business_id, rating").in("business_id", ids).eq("visible", true),
-  ]);
-  const hours = (hoursResult.data || []) as WeeklyHour[];
-  const blocks = (blocksResult.data || []) as DateBlock[];
-  const busy = (busyResult.data || []) as BusySlot[];
-  const reviews = (reviewsResult.data || []) as { business_id: string; rating: number }[];
-  const today = jakartaDate(from);
-  const tomorrow = addJakartaDays(today, 1);
+const cardColumns = "id, slug, name, category, area, lat, lng, cover_url, is_demo, services(id, business_id, name, duration_minutes, price_idr, active)";
+const detailColumns = `${cardColumns}, address, contact_phone, description, gallery_urls` as const;
+const BATCH_SIZE = 40;
 
-  return businesses.map(business => {
-    const services = business.services?.filter(item => item.active) || [];
-    const nextTimes = services
-      .map(service => nextAvailable({ businessId: business.id, service, hours, blocks, busy, now: from }))
-      .filter((value): value is string => !!value)
-      .sort();
-    const availableDays = [today, tomorrow].filter(date =>
-      services.some(service => findSlots({ businessId: business.id, service, date, hours, blocks, busy, now: from }).some(slot => slot.available))
-    );
-    const ownReviews = reviews.filter(item => item.business_id === business.id);
-    return {
-      ...business,
-      next_available: nextTimes[0] || null,
-      available_days: availableDays,
-      rating: ownReviews.length ? ownReviews.reduce((sum, item) => sum + item.rating, 0) / ownReviews.length : null,
-      review_count: ownReviews.length,
-    };
-  });
+function groupByBusiness<T extends { business_id: string }>(rows: T[]) {
+  const byBusiness = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = byBusiness.get(row.business_id) || [];
+    group.push(row);
+    byBusiness.set(row.business_id, group);
+  }
+  return byBusiness;
+}
+
+async function loadAvailability(client: NonNullable<ReturnType<typeof createPublicSupabaseClient>>, ids: string[], from: Date) {
+  const to = new Date(from.getTime() + 31 * 24 * 60 * 60_000);
+  const [hours, blocks, busy] = await Promise.all([
+    client.from("weekly_hours").select("business_id, day_of_week, opens_at, closes_at", { count: "exact" }).in("business_id", ids),
+    client.from("date_blocks").select("business_id, blocked_date", { count: "exact" }).in("business_id", ids)
+      .gte("blocked_date", jakartaDate(from)).lte("blocked_date", jakartaDate(to)),
+    client.rpc("get_busy_slots", { p_business_ids: ids, p_from: from.toISOString(), p_to: to.toISOString() }, { count: "exact" }),
+  ]);
+  if ([hours, blocks, busy].some(result => result.error || !Array.isArray(result.data)
+    || (result.count !== null && result.count > result.data.length))) return null;
+  return { hours: hours.data as WeeklyHour[], blocks: blocks.data as DateBlock[], busy: busy.data as BusySlot[] };
+}
+
+async function hydrateBusinesses<T extends CatalogBusiness>(
+  client: NonNullable<ReturnType<typeof createPublicSupabaseClient>>, businesses: T[],
+): Promise<T[]> {
+  const from = new Date();
+  const today = jakartaDate(from);
+  const days = [today, addJakartaDays(today, 1)];
+  const result: T[] = [];
+  for (let offset = 0; offset < businesses.length; offset += BATCH_SIZE) {
+    const batch = businesses.slice(offset, offset + BATCH_SIZE);
+    const ids = batch.map(business => business.id);
+    const [availability, summary] = await Promise.all([
+      loadAvailability(client, ids, from),
+      client.rpc("get_public_business_ratings", { p_business_ids: ids }),
+    ]);
+    const hours = groupByBusiness(availability?.hours ?? []);
+    const blocks = groupByBusiness(availability?.blocks ?? []);
+    const busy = groupByBusiness(availability?.busy ?? []);
+    const ratings = new Map((summary.data as { business_id: string; rating: number; review_count: number }[] | null)
+      ?.map(item => [item.business_id, item]) ?? []);
+    for (const business of batch) {
+      // With one shared schedule, the shortest active service fits every
+      // opening that could accommodate a longer service.
+      const shortest = business.services?.reduce<NonNullable<T["services"]>[number] | undefined>(
+        (best, service) => service.active && (!best || service.duration_minutes < best.duration_minutes) ? service : best,
+        undefined,
+      );
+      const inputs = shortest && availability ? {
+        businessId: business.id, service: shortest, hours: hours.get(business.id) ?? [],
+        blocks: blocks.get(business.id) ?? [], busy: busy.get(business.id) ?? [], now: from,
+      } : null;
+      const rating = ratings.get(business.id);
+      result.push({
+        ...business,
+        next_available: inputs ? nextAvailable(inputs) : null,
+        available_days: inputs ? days.filter(date => findSlots({ ...inputs, date }).some(slot => slot.available)) : [],
+        availability_unavailable: !availability,
+        rating: rating?.rating ?? null,
+        review_count: rating?.review_count ?? 0,
+        ratings_unavailable: !!summary.error,
+      });
+    }
+  }
+  return result;
 }
 
 const getCachedPublicBusinesses = unstable_cache(
-  async (): Promise<LiveBusiness[]> => {
+  async (): Promise<CatalogBusiness[]> => {
     const client = createPublicSupabaseClient();
     if (!client) return [];
-    const { data } = await client
-      .from("businesses")
-      .select("*, services(*)")
-      .eq("status", "published")
-      .order("created_at", { ascending: false });
-    return hydrateBusinesses((data || []) as LiveBusiness[]);
+    const businesses: CatalogBusiness[] = [];
+    const pageSize = 100;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await client.from("businesses").select(cardColumns)
+        .eq("status", "published").eq("services.active", true).order("id").range(offset, offset + pageSize - 1);
+      if (error || !data) throw new Error("Catalog unavailable");
+      businesses.push(...data);
+      if (data.length < pageSize) break;
+    }
+    return hydrateBusinesses(client, businesses);
   },
   ["public-businesses-catalog"],
   { revalidate: 30, tags: ["catalog"] }
 );
 
-export async function getPublicBusinesses(): Promise<LiveBusiness[]> {
+export async function getPublicBusinesses(): Promise<CatalogBusiness[]> {
   return getCachedPublicBusinesses();
 }
 
-export async function getPublicBusinessesByIds(ids: string[]): Promise<LiveBusiness[]> {
+export async function getPublicBusinessesByIds(ids: string[]): Promise<CatalogBusiness[]> {
   if (!ids.length) return [];
   const client = createPublicSupabaseClient();
   if (!client) return [];
-  const { data } = await client
-    .from("businesses")
-    .select("*, services(*)")
-    .eq("status", "published")
-    .in("id", ids);
-  return hydrateBusinesses((data || []) as LiveBusiness[]);
+  const businesses: CatalogBusiness[] = [];
+  for (let offset = 0; offset < ids.length; offset += BATCH_SIZE) {
+    const { data, error } = await client.from("businesses").select(cardColumns)
+      .eq("status", "published").eq("services.active", true).in("id", ids.slice(offset, offset + BATCH_SIZE));
+    if (error || !data) throw new Error("Catalog unavailable");
+    businesses.push(...data);
+  }
+  return hydrateBusinesses(client, businesses);
 }
 
-export async function getPublicBusinessBySlug(slug: string): Promise<LiveBusiness | null> {
+export async function getPublicBusinessBySlug(slug: string, includeOverview = true): Promise<PublicBusiness | null> {
   const client = createPublicSupabaseClient();
   if (!client) return null;
-  const { data } = await client
+  const { data, error } = await client
     .from("businesses")
-    .select("*, services(*)")
+    .select(detailColumns)
     .eq("status", "published")
+    .eq("services.active", true)
     .eq("slug", slug)
     .maybeSingle();
-  if (!data) return null;
-  const hydrated = await hydrateBusinesses([data as LiveBusiness]);
+  if (error) throw new Error("Catalog unavailable");
+  if (!data || !includeOverview) return data;
+  const hydrated = await hydrateBusinesses(client, [data]);
   return hydrated[0] || null;
 }
 
 export async function getBusinessAvailability(businessId: string) {
   const client = createPublicSupabaseClient();
-  if (!client) return { hours: [], blocks: [], busy: [] } as { hours: WeeklyHour[]; blocks: DateBlock[]; busy: BusySlot[] };
-  const from = new Date();
-  const to = new Date(from.getTime() + 31 * 24 * 60 * 60_000);
-  const [hours, blocks, busy] = await Promise.all([
-    client.from("weekly_hours").select("business_id, day_of_week, opens_at, closes_at").eq("business_id", businessId),
-    client.from("date_blocks").select("business_id, blocked_date").eq("business_id", businessId),
-    client.rpc("get_busy_slots", { p_business_ids: [businessId], p_from: from.toISOString(), p_to: to.toISOString() }),
-  ]);
-  return { hours: (hours.data || []) as WeeklyHour[], blocks: (blocks.data || []) as DateBlock[], busy: (busy.data || []) as BusySlot[] };
+  return client ? loadAvailability(client, [businessId], new Date()) : null;
 }
 
 export const getCurrentUser = cache(async () => {
