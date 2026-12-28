@@ -17,6 +17,16 @@ Apply the analytics rate-limit migration before deploying the analytics route. E
 
 Preview seed scripts require `BOOKEDIN_ALLOW_PREVIEW_SEED=true` and `BOOKEDIN_PREVIEW_PROJECT_REF` matching the Supabase URL. Use the Preview project's own keys.
 
+## Booking, media, and notifications
+
+The production legacy ledger repair in `supabase/reconcile-production-ledger.sql` verifies old migration fingerprints, checks the already deployed role objects, and saves and verifies a copy of the ledger before correcting recorded versions. It is a one-time operation for the audited production history.
+
+With the production booking gate closed, quarantine the eight unsent legacy demo messages by setting `quarantined_at` on those rows. Confirm they belong to demo bookings before updating them, and leave the production email schedule disabled. The worker skips quarantined rows.
+
+Configure `BOOKING_EMAIL_MODE=preview`, the maintainer-controlled `BOOKING_EMAIL_TEST_INBOX`, `EMAIL_FROM`, `RESEND_API_KEY`, and `CRON_SECRET` only in Preview. Set the Preview endpoint and matching cron secret in Preview Vault, then apply `supabase/cron-email-preview.sql` there. Run a new test booking and verify the worker records delivery to the test inbox. Production mode also requires the application and database booking gates and is part of a separate go-live.
+
+New photos stay in private Storage. The app checks listing status and photo references before issuing a 60-second signed URL. Seller uploads opportunistically remove up to 20 unreferenced private objects older than 24 hours. Existing approved URLs remain valid.
+
 ## Database regression checks
 
 Use a fresh disposable PostgreSQL database. Apply `tests/sql_bootstrap.sql`, then apply the migrations in filename order, skipping `202610170009_background_extensions.sql` when running outside Supabase. Run `tests/sql_booking_verify.sql`, `node tests/concurrent-booking.mjs`, then the schedule, review privacy, booking limits, and photo and email SQL verification scripts in `tests/`. The concurrent test expects the disposable database on `127.0.0.1:55432` as `postgres`.

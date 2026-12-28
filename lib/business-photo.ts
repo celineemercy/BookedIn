@@ -1,6 +1,11 @@
 export const PHOTO_MAX_BYTES = 5 * 1024 * 1024;
 export const PHOTO_STAGING_BUCKET = "business-image-uploads";
 export const PHOTO_PUBLIC_BUCKET = "business-images";
+export const BUSINESS_PHOTO_PATH = "/api/business-photos/";
+
+export function isManagedBusinessPhoto(url: string) {
+  return url.startsWith(BUSINESS_PHOTO_PATH);
+}
 
 export const photoExtensions = {
   "image/jpeg": "jpg",

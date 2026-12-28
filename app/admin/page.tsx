@@ -5,7 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { hasAdminAccess, requireAdmin } from "@/lib/permissions";
 import type { LiveBooking, LiveBusiness, LiveService } from "@/lib/live-types";
 import { canAccessAdmin } from "@/lib/roles";
-import AdminView from "./view";
+import AdminView, { type ReportedReview } from "./view";
 
 export const dynamic = "force-dynamic";
 
@@ -27,13 +27,22 @@ export default async function AdminPage() {
   const { admin } = await requireAdmin();
   const [allBusinesses, reviews, bookings] = await Promise.all([
     client!.from("businesses").select("*, services(*)").order("created_at", { ascending: false }),
-    admin.from("reviews").select("id, rating, body, report_reason, businesses(name)").not("reported_at", "is", null).order("reported_at"),
+    admin.from("review_reports").select("id, reason, reviews(id, rating, body, businesses(name))").is("resolved_at", null).order("reported_at"),
     client!.from("bookings").select("*, businesses(name, slug, address, contact_phone)").order("starts_at", { ascending: false }).limit(200),
   ]);
+  const groupedReviews = new Map<string, ReportedReview>();
+  for (const item of (reviews.data || []) as unknown as {
+    id: string; reason: string; reviews: Omit<ReportedReview, "reports"> | null;
+  }[]) {
+    if (!item.reviews) continue;
+    const review = groupedReviews.get(item.reviews.id) ?? { ...item.reviews, reports: [] };
+    review.reports.push({ id: item.id, reason: item.reason });
+    groupedReviews.set(review.id, review);
+  }
   return (
     <AdminView
       businesses={((allBusinesses.data || []) as (LiveBusiness & { services: LiveService[] })[])}
-      reviews={(reviews.data || []) as unknown as { id: string; rating: number; body: string; report_reason: string | null; businesses: { name: string } | null }[]}
+      reviews={[...groupedReviews.values()]}
       bookings={(bookings.data || []) as LiveBooking[]}
     />
   );

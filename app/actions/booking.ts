@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath, revalidateTag } from "next/cache";
+import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireBusinessOwner, requireIdentity } from "@/lib/permissions";
+import { requireIdentity } from "@/lib/permissions";
 import { isBookingLaunchReady } from "@/lib/launch";
-import { canCustomerCancel, canMarkCompleted, canRespondToRequest } from "@/lib/booking-policy";
 
 export type ActionResponse = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -31,33 +31,28 @@ export async function requestBooking(input: { businessId: string; serviceId: str
   } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Gagal membuat permintaan." }; }
 }
 
-export async function changeBookingStatus(input: { bookingId: string; action: "accept" | "decline" | "cancel_customer" | "cancel_seller" | "complete"; reason?: string }): Promise<ActionResponse> {
+const transitionInput = z.object({
+  bookingId: z.uuid(),
+  action: z.enum(["accept", "decline", "cancel_customer", "cancel_seller", "complete"]),
+  reason: z.string().trim().max(500).optional(),
+});
+
+export async function changeBookingStatus(input: z.infer<typeof transitionInput>): Promise<ActionResponse> {
+  const parsed = transitionInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Tindakan booking tidak valid." };
+  const { bookingId, action, reason } = parsed.data;
+  if (action === "cancel_seller" && !reason) return { ok: false, error: "Isi alasan pembatalan." };
+
   try {
-    const { user, admin } = await requireIdentity();
-    const { data: booking } = await admin.from("bookings").select("id, business_id, customer_id, status, starts_at, ends_at, expires_at").eq("id", input.bookingId).single();
-    if (!booking) return { ok: false, error: "Booking tidak ditemukan." };
-    const sellerAction = input.action === "accept" || input.action === "decline" || input.action === "cancel_seller" || input.action === "complete";
-    if (sellerAction) await requireBusinessOwner(booking.business_id);
-    else if (booking.customer_id !== user.id) return { ok: false, error: "Booking ini bukan milikmu." };
-    const now = Date.now();
-    let status: string;
-    let expected: string;
-    if (input.action === "accept" || input.action === "decline") {
-      if (!canRespondToRequest(booking.status, booking.expires_at, now)) return { ok: false, error: "Permintaan ini sudah tidak berlaku." };
-      status = input.action === "accept" ? "accepted" : "declined"; expected = "pending";
-    } else if (input.action === "cancel_customer") {
-      if (!canCustomerCancel(booking.status, booking.starts_at, now)) return { ok: false, error: "Booking tidak dapat dibatalkan lewat aplikasi. Hubungi tempat usaha jika jadwal sudah dekat." };
-      status = "cancelled_by_customer"; expected = booking.status;
-    } else if (input.action === "cancel_seller") {
-      if (booking.status !== "accepted" || !input.reason?.trim()) return { ok: false, error: "Isi alasan pembatalan." };
-      status = "cancelled_by_seller"; expected = "accepted";
-    } else {
-      if (!canMarkCompleted(booking.status, booking.ends_at, now)) return { ok: false, error: "Booking belum dapat ditandai selesai." };
-      status = "completed"; expected = "accepted";
-    }
-    const { data, error } = await admin.from("bookings").update({ status, cancellation_reason: input.reason?.trim() || null, updated_at: new Date().toISOString() }).eq("id", booking.id).eq("status", expected).select("id").single();
-    if (error || !data) return { ok: false, error: "Status berubah. Muat ulang lalu coba lagi." };
+    const client = await createSupabaseServerClient();
+    if (!client) return { ok: false, error: "Booking belum tersedia." };
+    const { error } = await client.rpc("transition_booking", {
+      p_booking_id: bookingId, p_action: action, p_reason: reason || null,
+    });
+    if (error?.code === "42501") return { ok: false, error: "Booking tidak ditemukan." };
+    if (error?.code === "55000" && action === "cancel_customer") return { ok: false, error: "Booking tidak dapat dibatalkan lewat aplikasi. Hubungi tempat usaha jika jadwal sudah dekat." };
+    if (error) return { ok: false, error: "Status booking tidak dapat diubah. Muat ulang lalu coba lagi." };
     revalidatePath("/account"); revalidatePath("/seller/dashboard"); revalidateTag("catalog", "max");
     return { ok: true };
-  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Gagal mengubah booking." }; }
+  } catch { return { ok: false, error: "Gagal mengubah booking." }; }
 }

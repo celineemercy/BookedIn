@@ -55,3 +55,20 @@ assert.equal(quotaResults.filter(item => item.code === 0).length, 1, JSON.string
 assert.equal(quotaResults.filter(item => item.output.includes("Pending booking limit reached")).length, 1,
   JSON.stringify(quotaResults));
 console.log("Concurrent requests across shops: one committed, one rejected by the pending limit.");
+
+const transitionResults = await Promise.all(["accept", "decline"].map(action => run(`
+  begin;
+  set role authenticated;
+  set request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222';
+  select public.transition_booking(
+    (select id from public.bookings where business_id = '${firstBusiness}'
+      and customer_id = '${quotaCustomer}' and starts_at = ${start} + interval '9 days'),
+    '${action}'
+  );
+  select pg_sleep(2);
+  commit;
+`)));
+assert.equal(transitionResults.filter(result => result.code === 0).length, 1, JSON.stringify(transitionResults));
+assert.equal(transitionResults.filter(result => result.output.includes("Booking transition unavailable")).length, 1,
+  JSON.stringify(transitionResults));
+console.log("Concurrent booking transitions: one committed, one rejected.");
